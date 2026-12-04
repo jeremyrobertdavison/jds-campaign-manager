@@ -1,0 +1,22 @@
+PASS: schema loads; foreign keys enabled
+PASS: 26 reference tables
+PASS: valid fixture has no FK violations
+PASS: live head and historical pin coexist
+PASS: wrong-record active head rejected
+PASS: wrong-record pinned link rejected
+PASS: missing target rejected
+PASS: cross-record parent rejected
+PASS: self-parent rejected
+PASS: revision update blocked
+PASS: revision delete blocked
+PASS: invalid link mode rejected
+PASS: invalid JSON rejected
+PASS: second catalog rejected
+PASS: distinct logical assets share blob identity
+PASS: transaction rollback preserves head
+PASS: SQLite snapshot integrity and heads
+PASS: final original DB integrity
+PASS: on-disk reopen retains active head
+
+19 structural checks passed using SQLite 3.46.1.
+Not tested: production code, merge algorithm, canonical hashes, domain validation, blob files, archive recovery, Foundry, Electron or installers.
