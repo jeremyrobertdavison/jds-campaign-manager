@@ -213,4 +213,6 @@ code --version
 Write-Host "`nSetup complete!" -ForegroundColor Green
 Write-Host "Project location: $ProjectPath"
 
+winget install --id Microsoft.PowerShell --exact
+
 code .
