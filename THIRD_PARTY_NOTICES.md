@@ -1,31 +1,118 @@
-# Third-party notices — review pending
+# Third-party notices — JDCM v0.0.1 (review draft)
 
-**Release gate:** This file is a review template, not a completed license notice bundle. Do not publish a binary until the actual packaged dependencies, their applicable notices and distribution obligations have been reviewed and fulfilled.
+Evidence: Windows x64 branded build reported from commit `52755b5`, with the maintainer-provided ASAR and dependency inventories reviewed on December 4, 2026.
 
-JDCM is AGPL-3.0-only. Third-party software remains subject to its own licensing terms. The exact dependency versions are established by `package-lock.json` and the packaged build, not version ranges in `package.json`.
+**Release gate:** This draft preserves the original license texts for the identified application packages and confirmed bundled renderer dependencies. It is not a completed distribution-license determination. Compiled JavaScript inspected; verify final unpacked resources, installed runtime notices, and NSIS installer components before release.
 
-## Components to verify
+JD's Campaign Manager is licensed under AGPL-3.0-only. Third-party components retain their own licensing terms.
 
-| Component | Verification required |
-| --- | --- |
-| Electron, Chromium and bundled Node.js | Verify shipped runtime license files and notices, including Chromium third-party notices. |
-| React and React DOM | Verify actual bundled versions and preserve their required copyright/license text. |
-| Electron Toolkit utilities and any bundled helpers | Verify actual versions, transitive dependencies and retained notices. |
-| Other code or assets incorporated into the shipped app | Identify via build output and dependency inventory, verify obligations and include applicable texts. |
-| Build/test tooling and NSIS installer components | Review source distribution and any redistributed artifacts separately. |
+## Application components
 
-React can be bundled into production output even when listed under `devDependencies`. A production-only npm tree is therefore not a complete distribution inventory.
+| Component | Installed version | License | Evidence |
+| --- | --- | --- | --- |
+| `@electron-toolkit/preload` | 3.0.2 | MIT | Standalone package in app.asar |
+| `@electron-toolkit/utils` | 4.0.0 | MIT | Standalone package in app.asar |
+| `react` | 19.3.1 | MIT | Confirmed by renderer source labels and license comments |
+| `react-dom` | 19.3.1 | MIT | Confirmed by renderer source labels and license comments |
+| `scheduler` | 0.28.0 | MIT | Confirmed by renderer source labels and license comments |
+| Rolldown generated runtime | 1.2.19 or 1.3.4 (exact generator not verified) | MIT | Renderer runtime source label; identical original license text in both installed versions |
 
-## Evidence collection
+## Electron runtime
 
-Run `node scripts/Collect-JDCM-License-Inventory.cjs` after installing dependencies and building the application. The report is written under `dist/` and should be reviewed together with the lockfile and packaged output. It collects available manifest metadata and license/notice files from installed packages. It does not prove which modules are bundled or that all license obligations are satisfied.
+Electron 44.12.1 is distributed with its own notices. The build inventory records `LICENSE.electron.txt` and `LICENSES.chromium.html`. Retain these original files and verify their presence in the actual installed application. Review the accompanying notices for embedded Chromium, Node.js and other components; the following application-package texts do not replace the runtime notices.
 
-Check `dist/win-unpacked` for Electron/Chromium license files (commonly `LICENSE.electron.txt` and `LICENSES.chromium.html`). Verify their presence in the actual installed application as well. Do not replace original notices with summaries.
+## Installer and other components — open review
 
-## SRD and user content
+The build cache contains NSIS 3.0.4.1, nsis-resources 3.4.1 and a 7zip@1.0.0 toolset (not necessarily the 7-Zip executable version). Cache presence is not proof of redistribution. Determine which stubs, compression code and plug-ins/helpers enter the final installer, including any LGPL components such as StdUtils if used, and preserve their applicable notices and meet source-distribution obligations. NSIS upstream distinguishes zlib/libpng, bzip2 and LZMA terms. The cache lists COPYING files for NSIS and 7zip, but their contents were not provided. See https://nsis.sourceforge.io/License for upstream licensing information. Build-only dependencies should not be described as shipped without evidence. Review any additional bundled code/assets before finalizing this document.
 
-No SRD content is distributed in v0.0.1. Future SRD 5.2.1 distribution must include the applicable CC BY 4.0 license and required attribution from the original source. User-created content and uploaded artwork retain their own applicable rights.
+## Original application-package license texts
 
-## Before release
+The following texts are reproduced from the supplied inventory. Identical notices are grouped; package versions are listed above.
 
-Complete the review with exact component versions, license texts and attributions; package any missing notices; confirm source availability and distribution obligations; update this document to record the final evidence. See the [AGPL text](https://www.gnu.org/licenses/agpl-3.0.en.html) for JDCM source-distribution requirements.
+### @electron-toolkit/preload, @electron-toolkit/utils
+
+```
+MIT License
+
+Copyright (c) 2022-present, Alex.Wei
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### react, react-dom, scheduler
+
+```
+MIT License
+
+Copyright (c) Meta Platforms, Inc. and affiliates.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### Rolldown generated runtime
+
+```
+MIT License
+
+Copyright (c) 2024-present VoidZero Inc. & Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+end of terms and conditions
+
+The licenses of externally maintained libraries from which parts of the Software is derived are listed [here](https://github.com/rolldown/rolldown/blob/main/THIRD-PARTY-LICENSE).
+```
+
+## Source and content
+
+Provide the exact corresponding source and build/install scripts alongside the binary release, consistent with AGPL-3.0 section 6. See https://www.gnu.org/licenses/agpl-3.0.en.html.
+
+No SRD content is intended to be distributed in this initialization preview. Future SRD distribution requires its applicable license and attribution. User-provided artwork and campaign content retain their applicable rights.

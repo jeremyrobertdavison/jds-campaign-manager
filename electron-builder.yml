@@ -11,6 +11,7 @@ files:
   - resources/**/*
   - package.json
   - LICENSE
+  - THIRD_PARTY_NOTICES.md
 
 asar: true
 
@@ -51,3 +52,7 @@ linux:
 
 appImage:
   artifactName: JDCM-${version}-${arch}.${ext}
+
+extraResources:
+  - from: THIRD_PARTY_NOTICES.md
+    to: THIRD_PARTY_NOTICES.md
