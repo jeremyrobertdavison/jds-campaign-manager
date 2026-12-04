@@ -18,7 +18,12 @@
     "build:unpack": "npm run build && electron-builder --dir",
     "build:win": "npm run build && electron-builder --win",
     "build:mac": "electron-vite build && electron-builder --mac",
-    "build:linux": "electron-vite build && electron-builder --linux"
+    "build:linux": "electron-vite build && electron-builder --linux",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:sqlite": "electron scripts/Test-JDCM-SQLite.cjs",
+    "test:storage": "electron scripts/Test-JDCM-Storage.cjs",
+    "test:all": "npm run typecheck && npm test && npm run test:sqlite && npm run test:storage"
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
@@ -43,7 +48,8 @@
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "typescript": "^5.9.3",
-    "vite": "^8.3.4"
+    "vite": "^8.3.4",
+    "vitest": "5.1.2"
   },
   "productName": "JD's Campaign Manager",
   "license": "AGPL-3.0-only",

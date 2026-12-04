@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { AppInfo } from '../../preload/index.d'
+import type { AppInfo, StorageInfo } from '../../preload/index.d'
 import Versions from './components/Versions'
 
 type Theme = 'dark' | 'light'
@@ -18,6 +18,8 @@ export default function App(): React.JSX.Element {
   const [theme, setTheme] = useState<Theme>(initialTheme)
   const [page, setPage] = useState('Dashboard')
   const [info, setInfo] = useState<AppInfo | null>(null)
+  const [storage, setStorage] = useState<StorageInfo | null>(null)
+  const [storageError, setStorageError] = useState(false)
   const [error, setError] = useState(false)
 
   useEffect(() => {
@@ -28,6 +30,7 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     let active = true
     void window.jdcm.getAppInfo().then((value) => { if (active) setInfo(value) }).catch(() => { if (active) setError(true) })
+    void window.jdcm.getStorageInfo().then((value) => { if (active) setStorage(value) }).catch(() => { if (active) setStorageError(true) })
     return () => { active = false }
   }, [])
 
@@ -51,10 +54,10 @@ export default function App(): React.JSX.Element {
             <p className="eyebrow">YOUR CAMPAIGN WORKSPACE</p>
             <h1>Welcome to JD's Campaign Manager</h1>
             <p className="subtitle">Create. Prepare. Play. Remember.</p>
-            <section className="hero"><p className="eyebrow">PROJECT INITIALIZATION</p><h2>Every adventure starts somewhere.</h2><p>The desktop application foundation is taking shape. Campaign creation and persistent data storage are planned for upcoming milestones.</p><button className="primary" onClick={() => setPage('Campaigns')}>Explore campaigns</button></section>
+            <section className="hero"><p className="eyebrow">PROJECT INITIALIZATION</p><h2>Every adventure starts somewhere.</h2><p>The desktop application foundation is taking shape. Local database storage is initialized. Campaign creation is planned for an upcoming milestone.</p><button className="primary" onClick={() => setPage('Campaigns')}>Explore campaigns</button></section>
             <div className="tiles">{[['Bestiary', 'Browse and create creatures.'], ['Session Planner', 'Prepare your next adventure.'], ['Quick Notes', 'Capture ideas as they arrive.']].map(([name, text]) => <button className="tile" key={name} onClick={() => setPage(name)}><strong>{name}</strong><span>{text}</span><small>Planned module</small></button>)}</div>
-            <section className="panel"><h2>Application foundation</h2><p>Local desktop application · D&D 2024 target ruleset · No account required</p><p className="muted">The SRD, database and campaign tools are not installed in this development stage.</p></section>
-          </> : page === 'Settings' ? <><h1>Settings</h1><section className="panel"><h2>Appearance</h2><p>Choose your preferred application theme.</p><div className="controls"><button className={theme === 'dark' ? 'primary' : 'outline'} aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button><button className={theme === 'light' ? 'primary' : 'outline'} aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>Light</button></div></section></> : page === 'About' ? <><h1>About JDCM</h1><section className="panel"><h2>JD's Campaign Manager</h2><p>Free and open-source campaign management software in development.</p>{info ? <Versions info={info} /> : <p>{error ? 'Desktop bridge unavailable.' : 'Loading application information…'}</p>}</section></> : <><p className="eyebrow">PLANNED MODULE</p><h1>{page}</h1><section className="panel"><h2>Not implemented yet</h2><p>This workspace is reserved for a future development milestone. No records can be created or modified here yet.</p><button className="outline" onClick={() => setPage('Dashboard')}>Return to dashboard</button></section></>}
+            <section className="panel"><h2>Application foundation</h2><p>Local desktop application · D&D 2024 target ruleset · No account required</p><p className="muted">The SRD and campaign tools are not installed in this development stage.</p></section>
+          </> : page === 'Settings' ? <><h1>Settings</h1><section className="panel"><h2>Appearance</h2><p>Choose your preferred application theme.</p><div className="controls"><button className={theme === 'dark' ? 'primary' : 'outline'} aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button><button className={theme === 'light' ? 'primary' : 'outline'} aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>Light</button></div></section><section className="panel"><h2>Local storage</h2>{storage ? <dl className="details" style={{ overflowWrap: 'anywhere' }}><dt>Database status</dt><dd>{storage.status}</dd><dt>SQLite version</dt><dd>{storage.sqliteVersion}</dd><dt>Schema version</dt><dd>{storage.schemaVersion}</dd><dt>Installation ID</dt><dd>{storage.installationId}</dd><dt>Data directory</dt><dd>{storage.dataDirectory}</dd><dt>Database file</dt><dd>{storage.databasePath}</dd></dl> : <p role="status">{storageError ? 'Storage information unavailable.' : 'Loading storage information…'}</p>}<p className="muted">This build stores installation metadata only. Full backup and campaign records are planned for later milestones.</p></section></> : page === 'About'  ? <><h1>About JDCM</h1><section className="panel"><h2>JD's Campaign Manager</h2><p>Free and open-source campaign management software in development.</p>{info ? <Versions info={info} /> : <p>{error ? 'Desktop bridge unavailable.' : 'Loading application information…'}</p>}</section></> : <><p className="eyebrow">PLANNED MODULE</p><h1>{page}</h1><section className="panel"><h2>Not implemented yet</h2><p>This workspace is reserved for a future development milestone. No records can be created or modified here yet.</p><button className="outline" onClick={() => setPage('Dashboard')}>Return to dashboard</button></section></>}
         </main>
         <footer>Development preview <span>Project initialization · No campaign data stored</span></footer>
       </div>

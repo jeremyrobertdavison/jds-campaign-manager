@@ -213,6 +213,8 @@ code --version
 Write-Host "`nSetup complete!" -ForegroundColor Green
 Write-Host "Project location: $ProjectPath"
 
+npm install --save-dev --save-exact vitest@latest
+
 winget install --id Microsoft.PowerShell --exact
 
 code .
