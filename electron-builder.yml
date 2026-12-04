@@ -1,0 +1,53 @@
+
+appId: com.jdavison.jdcm
+productName: "JD's Campaign Manager"
+
+directories:
+  buildResources: build
+  output: dist
+
+files:
+  - out/**/*
+  - resources/**/*
+  - package.json
+  - LICENSE
+
+asar: true
+
+asarUnpack:
+  - resources/**
+
+win:
+  executableName: JDCM
+  target:
+    - target: nsis
+      arch:
+        - x64
+
+nsis:
+  artifactName: JDCM-Setup-${version}-${arch}.${ext}
+  shortcutName: ${productName}
+  uninstallDisplayName: ${productName}
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  oneClick: true
+  perMachine: false
+  deleteAppDataOnUninstall: false
+
+mac:
+  category: public.app-category.utilities
+  target:
+    - dmg
+  notarize: false
+
+dmg:
+  artifactName: JDCM-${version}-${arch}.${ext}
+
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Utility
+
+appImage:
+  artifactName: JDCM-${version}-${arch}.${ext}

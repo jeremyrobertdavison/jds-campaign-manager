@@ -1,0 +1,63 @@
+import { useEffect, useState } from 'react'
+import type { AppInfo } from '../../preload/index.d'
+import Versions from './components/Versions'
+
+type Theme = 'dark' | 'light'
+const groups = [
+  { name: 'Campaign', pages: ['Dashboard', 'Campaigns', 'Characters', 'NPCs', 'Campaign Notes', 'Quick Notes', 'Session Planner', 'Session History', 'Timeline', 'World & Factions', 'Quests', 'Mind Maps'] },
+  { name: 'Compendium', pages: ['Bestiary', 'Spells', 'Items & Equipment', 'Feats', 'Classes & Species', 'Rules Reference'] },
+  { name: 'Workshop', pages: ['Creature Creator', 'Encounter Builder', 'Asset Manager', 'Maps & Tokens'] },
+  { name: 'Administration', pages: ['Content Manager', 'Foundry Integration', 'Backup & Restore', 'Reports & Exports', 'Settings', 'About'] }
+]
+
+function initialTheme(): Theme {
+  try { return localStorage.getItem('jdcm.theme') === 'light' ? 'light' : 'dark' } catch { return 'dark' }
+}
+
+export default function App(): React.JSX.Element {
+  const [theme, setTheme] = useState<Theme>(initialTheme)
+  const [page, setPage] = useState('Dashboard')
+  const [info, setInfo] = useState<AppInfo | null>(null)
+  const [error, setError] = useState(false)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    try { localStorage.setItem('jdcm.theme', theme) } catch { /* Keep theme usable in memory. */ }
+  }, [theme])
+
+  useEffect(() => {
+    let active = true
+    void window.jdcm.getAppInfo().then((value) => { if (active) setInfo(value) }).catch(() => { if (active) setError(true) })
+    return () => { active = false }
+  }, [])
+
+  return (
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="brand"><span className="monogram">JD</span><div><strong>Campaign Manager</strong><small>Dungeon Master's workspace</small></div></div>
+        <nav aria-label="Main navigation">
+          {groups.map(group => <section key={group.name} className="nav-group">
+            <h2>{group.name}</h2>
+            {group.pages.map(item => <button type="button" key={item} className={page === item ? 'nav-item active' : 'nav-item'} aria-current={page === item ? 'page' : undefined} onClick={() => setPage(item)}>{item}</button>)}
+          </section>)}
+        </nav>
+        <div className="sidebar-footer">{info ? `v${info.version}` : 'Version unavailable'} <span>Local desktop</span></div>
+      </aside>
+      <div className="workspace">
+        <header className="topbar"><span>JDCM / {page}</span><button className="outline" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</button></header>
+        <main>
+          {error && <p role="alert" className="notice">Application information could not be retrieved from the desktop process.</p>}
+          {page === 'Dashboard' ? <>
+            <p className="eyebrow">YOUR CAMPAIGN WORKSPACE</p>
+            <h1>Welcome to JD's Campaign Manager</h1>
+            <p className="subtitle">Create. Prepare. Play. Remember.</p>
+            <section className="hero"><p className="eyebrow">PROJECT INITIALIZATION</p><h2>Every adventure starts somewhere.</h2><p>The desktop application foundation is taking shape. Campaign creation and persistent data storage are planned for upcoming milestones.</p><button className="primary" onClick={() => setPage('Campaigns')}>Explore campaigns</button></section>
+            <div className="tiles">{[['Bestiary', 'Browse and create creatures.'], ['Session Planner', 'Prepare your next adventure.'], ['Quick Notes', 'Capture ideas as they arrive.']].map(([name, text]) => <button className="tile" key={name} onClick={() => setPage(name)}><strong>{name}</strong><span>{text}</span><small>Planned module</small></button>)}</div>
+            <section className="panel"><h2>Application foundation</h2><p>Local desktop application · D&D 2024 target ruleset · No account required</p><p className="muted">The SRD, database and campaign tools are not installed in this development stage.</p></section>
+          </> : page === 'Settings' ? <><h1>Settings</h1><section className="panel"><h2>Appearance</h2><p>Choose your preferred application theme.</p><div className="controls"><button className={theme === 'dark' ? 'primary' : 'outline'} aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button><button className={theme === 'light' ? 'primary' : 'outline'} aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>Light</button></div></section></> : page === 'About' ? <><h1>About JDCM</h1><section className="panel"><h2>JD's Campaign Manager</h2><p>Free and open-source campaign management software in development.</p>{info ? <Versions info={info} /> : <p>{error ? 'Desktop bridge unavailable.' : 'Loading application information…'}</p>}</section></> : <><p className="eyebrow">PLANNED MODULE</p><h1>{page}</h1><section className="panel"><h2>Not implemented yet</h2><p>This workspace is reserved for a future development milestone. No records can be created or modified here yet.</p><button className="outline" onClick={() => setPage('Dashboard')}>Return to dashboard</button></section></>}
+        </main>
+        <footer>Development preview <span>Project initialization · No campaign data stored</span></footer>
+      </div>
+    </div>
+  )
+}
