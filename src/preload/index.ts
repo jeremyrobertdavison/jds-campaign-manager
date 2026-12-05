@@ -1,9 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { CampaignInput } from '../shared/campaign'
+import type { CampaignSettingsInput, BannerChange } from '../shared/campaign'
 
 contextBridge.exposeInMainWorld('jdcm', {
   getAppInfo: () => ipcRenderer.invoke('jdcm:get-app-info'),
   getStorageInfo: () => ipcRenderer.invoke('jdcm:get-storage-info'),
   listCampaigns: () => ipcRenderer.invoke('jdcm:list-campaigns'),
-  createCampaign: (input: CampaignInput) => ipcRenderer.invoke('jdcm:create-campaign', input)
+  createCampaign: (input: CampaignSettingsInput, change: BannerChange) => ipcRenderer.invoke('jdcm:create-campaign', input, change),
+  updateCampaign: (id: string, input: CampaignSettingsInput, change: BannerChange) => ipcRenderer.invoke('jdcm:update-campaign', id, input, change),
+  chooseCampaignBanner: () => ipcRenderer.invoke('jdcm:choose-campaign-banner'),
+  getCampaignBanner: (id: string, assetId: string) => ipcRenderer.invoke('jdcm:get-campaign-banner', id, assetId)
 })

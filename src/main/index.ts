@@ -2,7 +2,9 @@ import { app, BrowserWindow, ipcMain, session, dialog } from 'electron'
 import { join } from 'node:path'
 import type { IpcMainInvokeEvent } from 'electron'
 import { openStorage } from './storage/database'
-import { createCampaign, listCampaigns } from './storage/campaigns'
+import { chooseBanner, prepareBanner, settingsInput } from './bannerPicker'
+import { loadCampaignBanner } from './storage/bannerAssets'
+import { createCampaign, listCampaigns, updateCampaign } from './storage/campaigns'
 import { pathToFileURL } from 'node:url'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 
@@ -91,10 +93,26 @@ void app.whenReady().then(async () => {
     if (!storage) throw new Error('Storage unavailable')
     return listCampaigns(storage.db)
   })
-  ipcMain.handle('jdcm:create-campaign', (event, input: unknown) => {
+  ipcMain.handle('jdcm:create-campaign', (event, input: unknown, change: unknown) => {
     validateSender(event)
     if (!storage) throw new Error('Storage unavailable')
-    return createCampaign(storage.db, input)
+    return createCampaign(storage.db, settingsInput(input), prepareBanner(dataRoot, change) ?? undefined)
+  })
+  ipcMain.handle('jdcm:update-campaign', (event, id: unknown, input: unknown, change: unknown) => {
+    validateSender(event)
+    if (!storage) throw new Error('Storage unavailable')
+    return updateCampaign(storage.db, id, settingsInput(input), prepareBanner(dataRoot, change))
+  })
+  ipcMain.handle('jdcm:choose-campaign-banner', (event) => {
+    validateSender(event)
+    const window = BrowserWindow.fromWebContents(event.sender)
+    if (!window) throw new Error('Window unavailable')
+    return chooseBanner(window)
+  })
+  ipcMain.handle('jdcm:get-campaign-banner', (event, id: unknown, assetId: unknown) => {
+    validateSender(event)
+    if (!storage) throw new Error('Storage unavailable')
+    return loadCampaignBanner(storage.db, dataRoot, id, assetId)
   })
 
   createWindow()

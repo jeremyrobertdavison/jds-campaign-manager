@@ -8,4 +8,15 @@ export interface CampaignSummary extends CampaignInput {
   scopeId: string
   rulesProfile: 'dnd-2024'
   createdAt: string
+  bannerAssetId: string | null
 }
+
+export interface CampaignSettingsInput extends CampaignInput {
+  rulesProfile: 'dnd-2024'
+}
+export interface BannerDraft {
+  originalName: string
+  mediaType: 'image/png' | 'image/jpeg'
+  base64: string
+}
+export type BannerChange = { kind: 'keep' } | { kind: 'remove' } | { kind: 'replace'; draft: BannerDraft }

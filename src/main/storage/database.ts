@@ -107,6 +107,40 @@ CREATE INDEX record_index_timeline ON record_index(timeline_ordinal);
 INSERT INTO scopes(scope_id,kind,owner_record_id) VALUES ('00000000-0000-4000-8000-000000000001','catalog',NULL);
 CREATE TRIGGER revisions_no_update BEFORE UPDATE ON revisions BEGIN SELECT RAISE(ABORT,'immutable revision'); END;
 CREATE TRIGGER revisions_no_delete BEFORE DELETE ON revisions BEGIN SELECT RAISE(ABORT,'immutable revision'); END;`
+}, {
+  version: 3,
+  sql: `CREATE TABLE asset_blobs (
+  sha256 TEXT PRIMARY KEY CHECK(length(sha256)=64 AND sha256 NOT GLOB '*[^0-9a-f]*'),
+  byte_count INTEGER NOT NULL CHECK(byte_count>=0),
+  media_type TEXT NOT NULL,
+  width INTEGER CHECK(width>0),
+  height INTEGER CHECK(height>0)
+) STRICT;
+CREATE TABLE assets (
+  asset_id TEXT PRIMARY KEY,
+  blob_sha256 TEXT NOT NULL REFERENCES asset_blobs(sha256),
+  original_name TEXT NOT NULL,
+  provenance_json TEXT NOT NULL CHECK(json_valid(provenance_json) AND json_type(provenance_json)='object'),
+  derived_from_asset_id TEXT REFERENCES assets(asset_id) DEFERRABLE INITIALLY DEFERRED,
+  created_at TEXT NOT NULL,
+  CHECK(derived_from_asset_id IS NULL OR derived_from_asset_id<>asset_id)
+) STRICT;
+CREATE INDEX asset_blob_lookup ON assets(blob_sha256);
+CREATE TABLE revision_assets (
+  revision_id TEXT NOT NULL REFERENCES revisions(revision_id),
+  reference_id TEXT NOT NULL,
+  asset_id TEXT NOT NULL REFERENCES assets(asset_id),
+  role TEXT NOT NULL,
+  visibility TEXT NOT NULL CHECK(visibility IN ('dm_only','party_known','character_specific','public','undiscovered')),
+  PRIMARY KEY(revision_id,reference_id)
+) STRICT;
+CREATE INDEX revision_assets_reverse ON revision_assets(asset_id);
+-- Presence is local, mutable, and excluded from portable identity/hash.
+CREATE TABLE blob_presence (
+  sha256 TEXT PRIMARY KEY REFERENCES asset_blobs(sha256),
+  status TEXT NOT NULL CHECK(status IN ('available','missing','quarantined')),
+  verified_at TEXT
+) STRICT;`
 }]
 
 function hash(migration: Migration): string {
