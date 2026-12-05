@@ -4,6 +4,8 @@ import type { IpcMainInvokeEvent } from 'electron'
 import { openStorage } from './storage/database'
 import { createBackup, parseBackupPreferences } from './backup/createBackup'
 import { inspectBackup } from './backup/inspectBackup'
+import { previewRestore, restoreBackup } from './backup/restoreBackup'
+import type { RestorePreview } from '../shared/backup'
 import { chooseBanner, prepareBanner, settingsInput } from './bannerPicker'
 import { loadCampaignBanner } from './storage/bannerAssets'
 import { createCampaign, listCampaigns, updateCampaign, listCampaignActivity, changeCampaignStatus, purgeCampaign } from './storage/campaigns'
@@ -54,8 +56,9 @@ function createWindow(): void {
 let storage: Awaited<ReturnType<typeof openStorage>> | undefined
 let backupInProgress = false
 let inspectionInProgress = false
+let selectedRestore: RestorePreview | null = null
 function requireWritableStorage(): void {
-  if (backupInProgress) throw new Error('A backup is in progress. Try again when it completes.')
+  if (backupInProgress) throw new Error('A backup or restoration is in progress. Try again when it completes.')
 }
 const dataRoot = join(
   process.platform === 'win32' ? (process.env.LOCALAPPDATA || app.getPath('appData')) : app.getPath('appData'),
@@ -129,6 +132,35 @@ void app.whenReady().then(async () => {
       if (result.canceled || !result.filePaths[0]) return null
       return await inspectBackup(dataRoot, result.filePaths[0])
     } finally { inspectionInProgress = false }
+  })
+
+  ipcMain.handle('jdcm:preview-restore', async (event) => {
+    validateSender(event)
+    if (!storage) throw new Error('Storage unavailable')
+    if (backupInProgress || inspectionInProgress) throw new Error('A backup operation is already in progress.')
+    const window = BrowserWindow.fromWebContents(event.sender)
+    if (!window) throw new Error('Window unavailable')
+    selectedRestore = null
+    inspectionInProgress = true
+    try {
+      const result = await dialog.showOpenDialog(window, { title: 'Choose JDCM backup to restore', defaultPath: join(dataRoot, 'backups'), properties: ['openFile'], filters: [{ name: 'JDCM backup', extensions: ['jdcbak'] }] })
+      if (result.canceled || !result.filePaths[0]) return null
+      selectedRestore = await previewRestore(storage.db, dataRoot, result.filePaths[0])
+      return selectedRestore
+    } finally { inspectionInProgress = false }
+  })
+
+  ipcMain.handle('jdcm:restore-backup', async (event, token: unknown, rawPreferences: unknown, restorePrefs: unknown) => {
+    validateSender(event)
+    if (!storage) throw new Error('Storage unavailable')
+    if (backupInProgress || inspectionInProgress) throw new Error('A backup operation is already in progress.')
+    if (!selectedRestore || token !== selectedRestore.token || typeof restorePrefs !== 'boolean') throw new Error('Preview the backup before restoring.')
+    const preferences = parseBackupPreferences(rawPreferences)
+    const selected = selectedRestore
+    selectedRestore = null
+    backupInProgress = true
+    try { return await restoreBackup(storage.db, dataRoot, selected.inspection.path, selected.token, app.getVersion(), preferences, restorePrefs) }
+    finally { backupInProgress = false }
   })
 
   ipcMain.handle('jdcm:list-campaigns', (event) => {

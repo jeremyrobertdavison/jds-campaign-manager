@@ -16,6 +16,7 @@ export interface CampaignSummary extends CampaignInput {
   updatedAt: string
   status: CampaignStatus
   bannerAssetId: string | null
+  hasRevisionConflict?: boolean
 }
 
 export interface CampaignSettingsInput extends CampaignInput {

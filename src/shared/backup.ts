@@ -30,3 +30,16 @@ export interface BackupInspection {
   preferences: BackupPreferences
   campaigns: { id: string; name: string; status: 'active' | 'archived' | 'deleted' }[]
 }
+
+export type RestoreDisposition = 'import' | 'update' | 'unchanged' | 'keep-local' | 'conflict'
+export interface RestorePreview {
+  inspection: BackupInspection
+  token: string
+  campaigns: { id: string; name: string; disposition: RestoreDisposition; hasConflict: boolean }[]
+}
+export interface RestoreResult {
+  campaigns: RestorePreview['campaigns']
+  safetyBackup: BackupResult
+  preferences: BackupPreferences | null
+  library: import('./campaign').CampaignSummary[]
+}

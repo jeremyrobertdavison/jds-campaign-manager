@@ -10,8 +10,8 @@ const catalogId = '00000000-0000-4000-8000-000000000001'
 const rulesProfile = 'dnd-2024' as const
 
 // Canonical serialization for the restricted JSON values produced by this service.
-// No arbitrary imported JSON or external hash implementation is accepted here.
-function canonical(value: unknown): string {
+// Restore uses the same serializer and recomputes hashes before importing revisions.
+export function canonical(value: unknown): string {
   if (value === null || typeof value === 'boolean' || typeof value === 'string') return JSON.stringify(value)
   if (typeof value === 'number' && Number.isSafeInteger(value)) return JSON.stringify(value)
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']'
@@ -21,10 +21,10 @@ function canonical(value: unknown): string {
   }
   throw new Error('Invalid canonical campaign data.')
 }
-function hash(value: unknown): string {
+export function hash(value: unknown): string {
   return createHash('sha256').update(canonical(value), 'utf8').digest('hex')
 }
-function validateInput(value: unknown): CampaignInput {
+export function validateInput(value: unknown): CampaignInput {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid campaign details.')
   const { name, description } = value as Record<string, unknown>
   if (Object.keys(value).some(key => key !== 'name' && key !== 'description') || typeof name !== 'string' || typeof description !== 'string') throw new Error('Invalid campaign details.')
@@ -68,7 +68,8 @@ export function createCampaign(db: DatabaseSync, raw: unknown, banner?: ManagedB
 }
 
 export function listCampaigns(db: DatabaseSync): CampaignSummary[] {
-  const rows = db.prepare(`SELECT r.record_id AS id, s.scope_id AS scopeId, r.created_at AS createdAt, v.created_at AS updatedAt, v.envelope_json AS envelope
+  const rows = db.prepare(`SELECT r.record_id AS id, s.scope_id AS scopeId, r.created_at AS createdAt, v.created_at AS updatedAt, v.envelope_json AS envelope,
+    (SELECT count(*) FROM revisions tip WHERE tip.record_id=r.record_id AND NOT EXISTS (SELECT 1 FROM revision_parents rp WHERE rp.parent_revision_id=tip.revision_id)) AS tips
     FROM records r JOIN scopes s ON s.owner_record_id=r.record_id AND s.kind='campaign'
     JOIN record_heads h ON h.record_id=r.record_id
     JOIN revisions v ON v.record_id=r.record_id AND v.revision_id=h.revision_id
@@ -80,7 +81,7 @@ export function listCampaigns(db: DatabaseSync): CampaignSummary[] {
     if (envelope.schema_version !== 1 || envelope.content.data.rules_profile !== rulesProfile) throw new Error('Unsupported campaign record.')
     const status: unknown = envelope.content.lifecycle
     if (status !== 'active' && status !== 'archived' && status !== 'deleted') throw new Error('Unsupported campaign lifecycle.')
-    return { id: String(row.id), scopeId: String(row.scopeId), name, description, rulesProfile, createdAt: String(row.createdAt), updatedAt: String(row.updatedAt), status, bannerAssetId: envelope.content.assets.find((asset: CoverReference) => asset.role === 'cover')?.asset_id ?? null }
+    return { id: String(row.id), scopeId: String(row.scopeId), name, description, rulesProfile, createdAt: String(row.createdAt), updatedAt: String(row.updatedAt), status, bannerAssetId: envelope.content.assets.find((asset: CoverReference) => asset.role === 'cover')?.asset_id ?? null, ...(Number(row.tips)>1 ? { hasRevisionConflict: true } : {}) }
   })
 }
 
@@ -221,13 +222,14 @@ export function listCampaignActivity(db: DatabaseSync, id: unknown): CampaignAct
     JOIN revisions v ON v.record_id=r.record_id AND v.revision_id=h.revision_id
     WHERE r.record_id=? AND r.type_key='campaign' AND r.scope_id=? AND json_extract(v.envelope_json,'$.content.lifecycle')='active'`).get(id, catalogId)
   if (!active) throw new Error('Campaign is unavailable.')
-  const rows = db.prepare(`SELECT v.revision_id, v.created_at, v.envelope_json,
+  const rows = db.prepare(`WITH RECURSIVE active_history(id) AS (SELECT revision_id FROM record_heads WHERE record_id=? UNION SELECT rp.parent_revision_id FROM revision_parents rp JOIN active_history a ON rp.child_revision_id=a.id)
+    SELECT v.revision_id, v.created_at, v.envelope_json,
     (SELECT p.envelope_json FROM revision_parents rp JOIN revisions p
        ON p.record_id=rp.record_id AND p.revision_id=rp.parent_revision_id
        WHERE rp.record_id=v.record_id AND rp.child_revision_id=v.revision_id
        ORDER BY p.sequence_hint DESC, p.revision_id LIMIT 1) AS prior
-    FROM revisions v WHERE v.record_id=?
-    ORDER BY v.sequence_hint DESC, v.created_at DESC, v.revision_id LIMIT 10`).all(id)
+    FROM revisions v WHERE v.record_id=? AND v.revision_id IN (SELECT id FROM active_history)
+    ORDER BY v.sequence_hint DESC, v.created_at DESC, v.revision_id LIMIT 10`).all(id,id)
   return rows.map(row => {
     const current = JSON.parse(String(row.envelope_json)).content
     const previous = row.prior === null ? null : JSON.parse(String(row.prior)).content

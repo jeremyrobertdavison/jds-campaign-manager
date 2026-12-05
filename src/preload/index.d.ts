@@ -1,4 +1,4 @@
-import type { BackupPreferences, BackupResult, BackupInspection } from '../shared/backup'
+import type { BackupPreferences, BackupResult, BackupInspection, RestorePreview, RestoreResult } from '../shared/backup'
 import type { CampaignSettingsInput, CampaignSummary, CampaignActivity, BannerChange, BannerDraft, CampaignAction, CampaignStatus, CampaignPurgeResult } from '../shared/campaign'
 
 export interface AppInfo {
@@ -19,6 +19,8 @@ export interface StorageInfo {
 declare global {
   interface Window {
     jdcm: {
+      previewRestore: () => Promise<RestorePreview | null>
+      restoreBackup: (token: string, preferences: BackupPreferences, restorePrefs: boolean) => Promise<RestoreResult>
       inspectBackup: () => Promise<BackupInspection | null>
       createBackup: (preferences: BackupPreferences) => Promise<BackupResult | null>
       getAppInfo: () => Promise<AppInfo>

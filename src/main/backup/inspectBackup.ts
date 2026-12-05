@@ -24,7 +24,7 @@ function schema(db: DatabaseSync): unknown {
   return db.prepare('SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name').all()
 }
 // Inspection uses a private temporary database, never the live database. Checksums are not signatures.
-export async function inspectBackup(root: string, path: string): Promise<BackupInspection> {
+export async function withInspectedBackup<T>(root: string, path: string, action: (inspection: BackupInspection, copy: DatabaseSync, stage: string, fingerprint: string) => Promise<T>, stageArtwork = false): Promise<T> {
   if (!/\.jdcbak$/i.test(path)) throw new Error('Select a .jdcbak backup file.')
   const reader = await ZipReader.create(path)
   let stage: string | undefined
@@ -56,7 +56,13 @@ export async function inspectBackup(root: string, path: string): Promise<BackupI
       })
       digests.set(digest.path, digest)
     } finally { await output.close() }
-    for (const p of expected) if (!digests.has(p)) digests.set(p, await reader.verify(p))
+    for (const p of expected) if (!digests.has(p)) {
+      if (stageArtwork && p.startsWith('assets/')) {
+        const file = await open(join(stage, p.split('/').pop()!), 'wx', 0o600)
+        try { digests.set(p, await reader.verify(p, async bytes => { await file.writeFile(bytes) })); await file.sync() }
+        finally { await file.close() }
+      } else digests.set(p, await reader.verify(p))
+    }
     for (const entry of digests.values()) if (checksums.get(entry.path) !== entry.sha256) throw new Error(`SHA-256 verification failed: ${entry.path}`)
     const payload = expected.filter(p => p !== 'manifest.json')
     if (!Array.isArray(manifest.entries)) throw new Error('Missing manifest payload inventory.')
@@ -90,8 +96,12 @@ export async function inspectBackup(root: string, path: string): Promise<BackupI
         if (preferences.activeCampaignId && !campaigns.some(c => c.id === preferences.activeCampaignId && c.status === 'active')) throw new Error('Invalid active campaign preference in backup.')
         const revisionCount = Number(copy.prepare('SELECT count(*) AS n FROM revisions').get()?.n)
         equal(manifest.counts, { campaigns: campaigns.length, records: records.length, revisions: revisionCount, blobs: assets.length }, 'counts')
-        return { path, archiveId: manifest.archiveId, createdAt: manifest.createdAt, appVersion: source.appVersion, installationId: source.installationId, schemaVersion: migrations.length, byteCount: reader.byteCount, recordCount: records.length, revisionCount, blobCount: assets.length, preferences, campaigns }
+        return await action({ path, archiveId: manifest.archiveId, createdAt: manifest.createdAt, appVersion: source.appVersion, installationId: source.installationId, schemaVersion: migrations.length, byteCount: reader.byteCount, recordCount: records.length, revisionCount, blobCount: assets.length, preferences, campaigns }, copy, stage, checksumData.digest.sha256)
       } finally { copy.close() }
     } finally { reference.close() }
-  } finally { try { await reader.close() } finally { if (stage) await rm(stage, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }) } }
+  } finally { try { await reader.close() } finally { if (stage) await rm(stage, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => { /* Never report a committed merge as failed because staging cleanup was blocked. */ }) } }
+}
+
+export function inspectBackup(root: string, path: string): Promise<BackupInspection> {
+  return withInspectedBackup(root, path, async inspection => inspection)
 }

@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { BackupResult, BackupInspection } from '../../../shared/backup'
+import { useState } from 'react'
+import type { BackupResult, BackupInspection, RestorePreview, RestoreResult, RestoreDisposition } from '../../../shared/backup'
 
-interface Props { busy: boolean; result: BackupResult | null; error: string; onCreate: () => void; inspectionBusy: boolean; inspection: BackupInspection | null; inspectionError: string; onInspect: () => void }
-export default function BackupPage({ busy, result, error, onCreate, inspectionBusy, inspection, inspectionError, onInspect }: Props): React.JSX.Element {
+interface Props { busy: boolean; result: BackupResult | null; error: string; onCreate: () => void; inspectionBusy: boolean; inspection: BackupInspection | null; inspectionError: string; onInspect: () => void; restoreBusy: boolean; restorePreview: RestorePreview | null; restoreResult: RestoreResult | null; restoreError: string; onChooseRestore: () => void; onRestore: (prefs: boolean) => void; onCancelRestore: () => void }
+export default function BackupPage({ busy, result, error, onCreate, inspectionBusy, inspection, inspectionError, onInspect, restoreBusy, restorePreview, restoreResult, restoreError, onChooseRestore, onRestore, onCancelRestore }: Props): React.JSX.Element {
+  const [restorePrefs, setRestorePrefs] = useState(false)
+  const labels: Record<RestoreDisposition,string> = {import:'Import',update:'Update',unchanged:'Unchanged','keep-local':'Keep local',conflict:'Conflict — keep local'}
+  const disabled = busy || inspectionBusy || restoreBusy
   return <>
     <p className="eyebrow">LOCAL DATA PROTECTION</p>
     <h1>Backup &amp; Restore</h1>
@@ -11,7 +15,7 @@ export default function BackupPage({ busy, result, error, onCreate, inspectionBu
       <h2>Create a complete backup</h2>
       <p>Export a consistent SQLite snapshot, all registered artwork (including historical banners), and portable preferences into a single .jdcbak file. Active, archived and trashed campaigns are included.</p>
       <p className="muted">Choose a new filename on a local NTFS drive or another filesystem that supports hard links. Backups are not encrypted; keep copies in a safe location. Previous backups, logs and caches are not included.</p>
-      <button type="button" className="primary" disabled={busy || inspectionBusy} onClick={onCreate}>{busy ? 'Creating backup…' : 'Create Backup'}</button>
+      <button type="button" className="primary" disabled={disabled} onClick={onCreate}>{busy ? 'Creating backup…' : 'Create Backup'}</button>
       {busy && <p role="status">Choose a destination and allow the backup to complete. Campaign changes and application exit are temporarily blocked.</p>}
       {error && <p role="alert" className="notice" style={{ overflowWrap: 'anywhere' }}>{error}</p>}
     </section>
@@ -32,7 +36,7 @@ export default function BackupPage({ busy, result, error, onCreate, inspectionBu
     <section className="panel">
       <h2>Inspect a backup</h2>
       <p>Choose an existing .jdcbak file to verify its checksums, database integrity, schema compatibility and contents. Inspection does not change your current campaigns.</p>
-      <button className="primary" disabled={busy || inspectionBusy} onClick={onInspect}>{inspectionBusy ? 'Inspecting backup…' : 'Inspect Backup'}</button>
+      <button className="primary" disabled={disabled} onClick={onInspect}>{inspectionBusy ? 'Inspecting backup…' : 'Inspect Backup'}</button>
       {inspectionBusy && <p role="status">Validating archive and database. Please keep the application open.</p>}
       {inspectionError && <p role="alert" className="notice" style={{ overflowWrap: 'anywhere' }}>Inspection failed: {inspectionError}</p>}
       {inspection && <div aria-live="polite">
@@ -50,6 +54,22 @@ export default function BackupPage({ busy, result, error, onCreate, inspectionBu
         <p className="muted">Checksums detect corruption, not authenticity. Only inspect backups from trusted sources. No data has been restored.</p>
       </div>}
     </section>
-    <section className="panel"><h2>Restore a backup</h2><p className="muted">Restoration will be available in Stage 3. Keep your original data until a restore has been verified.</p><button className="outline" disabled>Restore Backup</button></section>
+    <section className="panel">
+      <h2>Restore a backup</h2><p>Merge campaigns and artwork from a trusted .jdcbak backup. Unrelated local campaigns are preserved.</p>
+      <button className="primary" disabled={disabled} onClick={() => { setRestorePrefs(false); onChooseRestore() }}>Choose Backup to Restore</button>
+      {restoreBusy && <p role="status">Validating backup or restoring data. Please keep JDCM open.</p>}
+      {restoreError && <p role="alert" className="notice" style={{overflowWrap:'anywhere'}}>{restoreError}</p>}
+      {restorePreview && <div>
+        <h3>Restoration preview — validation passed</h3><p style={{overflowWrap:'anywhere'}}>{restorePreview.inspection.path}</p>
+        <div className="dashboard-stats">{(['import','update','unchanged','keep-local','conflict'] as const).map(d => <div className="panel dashboard-stat" key={d}><strong>{restorePreview.campaigns.filter(c=>c.disposition===d).length}</strong><p>{labels[d]}</p></div>)}</div>
+        <h3>Campaign restoration details</h3>
+        {restorePreview.campaigns.length ? <ul>{restorePreview.campaigns.map(c=><li key={c.id}>{c.name} — {labels[c.disposition]}{c.hasConflict ? ' · divergent history preserved' : ''}</li>)}</ul> : <p>No campaigns to import.</p>}
+        <p className="muted">Conflicting branches are preserved without replacing the local active revision. Conflict resolution is not yet implemented.</p>
+        <p><label><input type="checkbox" checked={restorePrefs} disabled={disabled} onChange={e=>setRestorePrefs(e.target.checked)} /> Restore application theme and active campaign preference</label></p>
+        <p><label><input type="checkbox" checked disabled readOnly /> Create a safety backup before restoring (required)</label></p>
+        <div className="controls wrap-controls"><button className="outline" disabled={disabled} onClick={onCancelRestore}>Cancel</button><button className="primary" disabled={disabled} onClick={()=>onRestore(restorePrefs)}>Restore Backup</button></div>
+      </div>}
+      {restoreResult && <div role="status"><h3>Restoration complete</h3><ul>{(['import','update','unchanged','keep-local','conflict'] as const).map(d=><li key={d}>{labels[d]}: {restoreResult.campaigns.filter(c=>c.disposition===d).length}</li>)}</ul><p>Safety backup saved to:</p><p style={{overflowWrap:'anywhere'}}>{restoreResult.safetyBackup.path}</p>{restoreResult.campaigns.some(c=>c.hasConflict) && <p className="notice">Divergent revision histories were preserved. See campaign library for conflict flags.</p>}</div>}
+    </section>
   </>
 }

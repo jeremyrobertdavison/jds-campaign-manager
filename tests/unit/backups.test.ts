@@ -177,3 +177,99 @@ it('accepts the trusted schema after a permanent campaign purge', async () => fi
   await createBackup(db,root,output,'0.2.0',prefs)
   assert.deepEqual((await inspectBackup(root,output)).campaigns,[])
 }))
+
+// Restoration tests use two independent installations and actual portable archives.
+import { previewRestore, restoreBackup } from '../../src/main/backup/restoreBackup'
+import { purgeCampaign } from '../../src/main/storage/campaigns'
+import { loadCampaignBanner } from '../../src/main/storage/bannerAssets'
+async function pair(run: (a: DatabaseSync, ar: string, b: DatabaseSync, br: string, dir: string) => Promise<void>): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(),'jdcm-restore-test-'))
+  try {
+    const ar=join(dir,'a'), br=join(dir,'b'), a=await openStorage(ar)
+    try { const b=await openStorage(br); try { await run(a.db,ar,b.db,br,dir) } finally { b.db.close() } } finally { a.db.close() }
+  } finally { rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100}) }
+}
+async function merge(db: DatabaseSync, root: string, file: string, restorePrefs=false) {
+  const p=await previewRestore(db,root,file)
+  return restoreBackup(db,root,file,p.token,'0.2.0',prefs,restorePrefs)
+}
+it('imports missing campaigns, preserves unrelated local campaigns and installation identity, and creates an inspectable safety backup', async()=>pair(async(a,ar,b,br,dir)=>{
+  const c=createCampaign(a,{name:'Incoming',description:'data'},storeBanner(ar,draft,1,1))
+  const archived=createCampaign(a,{name:'Archived',description:''}); changeCampaignStatus(a,archived.id,'archive','active')
+  const deleted=createCampaign(a,{name:'Trash',description:''}); changeCampaignStatus(a,deleted.id,'delete','active')
+  const local=createCampaign(b,{name:'Local',description:'keep'})
+  const identity=b.prepare('SELECT * FROM installation').get(), file=join(dir,'one.jdcbak')
+  await createBackup(a,ar,file,'0.2.0',{theme:'light',activeCampaignId:c.id})
+  const preview=await previewRestore(b,br,file); assert.equal(preview.campaigns.length,3); assert.ok(preview.campaigns.every(c=>c.disposition==='import')); assert.deepEqual(listCampaigns(b),[local])
+  const result=await restoreBackup(b,br,file,preview.token,'0.2.0',prefs,true)
+  assert.equal(result.library.length,4); assert.deepEqual(b.prepare('SELECT * FROM installation').get(),identity)
+  assert.deepEqual(result.preferences,{theme:'light',activeCampaignId:c.id}); assert.equal(loadCampaignBanner(b,br,c.id,c.bannerAssetId),loadCampaignBanner(a,ar,c.id,c.bannerAssetId))
+  assert.deepEqual((await inspectBackup(br,result.safetyBackup.path)).campaigns.map(c=>c.id),[local.id])
+  assert.equal(listCampaigns(b).find(c=>c.id===archived.id)?.status,'archived'); assert.equal(listCampaigns(b).find(c=>c.id===deleted.id)?.status,'deleted')
+  const repeated=await merge(b,br,file); assert.ok(repeated.campaigns.every(c=>c.disposition==='unchanged')); assert.equal(repeated.preferences,null); assert.equal(listCampaigns(b).length,4)
+  assert.deepEqual(readdirSync(join(br,'staging')),[])
+}))
+it('fast-forwards descendant revisions and preserves newer local revisions when restoring an older backup',async()=>pair(async(a,ar,b,br,dir)=>{
+  const c=createCampaign(a,{name:'Original',description:''}), first=join(dir,'first.jdcbak'), next=join(dir,'next.jdcbak')
+  await createBackup(a,ar,first,'0.2.0',prefs); await merge(b,br,first)
+  updateCampaign(a,c.id,{name:'Updated',description:'new'},storeBanner(ar,draft,1,1)); await createBackup(a,ar,next,'0.2.0',prefs)
+  assert.equal((await merge(b,br,next)).campaigns[0].disposition,'update'); assert.equal(listCampaigns(b)[0].name,'Updated')
+  assert.equal((await merge(b,br,first)).campaigns[0].disposition,'keep-local'); assert.equal(listCampaigns(b)[0].name,'Updated')
+  assert.equal(b.prepare('SELECT count(*) AS n FROM revisions').get()?.n,2)
+}))
+it('preserves both divergent histories, retains local head and persists a conflict flag',async()=>pair(async(a,ar,b,br,dir)=>{
+  const c=createCampaign(a,{name:'Original',description:''}), first=join(dir,'first.jdcbak'), next=join(dir,'next.jdcbak')
+  await createBackup(a,ar,first,'0.2.0',prefs); await merge(b,br,first)
+  updateCampaign(a,c.id,{name:'Incoming branch',description:''}); updateCampaign(b,c.id,{name:'Local branch',description:''})
+  await createBackup(a,ar,next,'0.2.0',prefs)
+  const result=await merge(b,br,next); assert.equal(result.campaigns[0].disposition,'conflict'); assert.equal(result.campaigns[0].hasConflict,true)
+  assert.equal(listCampaigns(b)[0].name,'Local branch'); assert.equal(listCampaigns(b)[0].hasRevisionConflict,true); assert.equal(b.prepare('SELECT count(*) AS n FROM revisions').get()?.n,3)
+  const count=b.prepare('SELECT count(*) AS n FROM revisions').get()?.n; await merge(b,br,next); assert.equal(b.prepare('SELECT count(*) AS n FROM revisions').get()?.n,count)
+  const fresh=new DatabaseSync(join(br,'database','jdcm.sqlite'),{readOnly:true}); try { assert.equal(listCampaigns(fresh)[0].hasRevisionConflict,true) } finally { fresh.close() }
+  const portable=join(dir,'both.jdcbak'); await createBackup(b,br,portable,'0.2.0',prefs); assert.equal((await inspectBackup(br,portable)).revisionCount,3)
+}))
+it('recovers a permanently purged campaign and historical artwork from an older backup',async()=>fixture(async(db,root,output)=>{
+  const c=createCampaign(db,{name:'Recover',description:''},storeBanner(root,draft,1,1)); updateCampaign(db,c.id,{name:'Recover',description:'updated'},null)
+  await createBackup(db,root,output,'0.2.0',prefs); changeCampaignStatus(db,c.id,'delete','active'); purgeCampaign(db,root,c.id,'DELETE'); assert.equal(listCampaigns(db).length,0)
+  await merge(db,root,output); assert.equal(listCampaigns(db)[0].id,c.id); assert.equal(db.prepare('SELECT count(*) AS n FROM asset_blobs').get()?.n,1); assert.equal(db.prepare('SELECT count(*) AS n FROM revisions').get()?.n,2)
+}))
+it('rejects stale preview without changing records or creating a safety backup',async()=>pair(async(a,ar,b,br,dir)=>{
+  createCampaign(a,{name:'Incoming',description:''}); const file=join(dir,'one.jdcbak'); await createBackup(a,ar,file,'0.2.0',prefs)
+  const preview=await previewRestore(b,br,file); const local=createCampaign(b,{name:'New local',description:''})
+  const before=readdirSync(join(br,'backups')); await assert.rejects(restoreBackup(b,br,file,preview.token,'0.2.0',prefs,false),/changed/)
+  assert.deepEqual(listCampaigns(b),[local]); assert.deepEqual(readdirSync(join(br,'backups')),before)
+}))
+it('rejects a corrupt preexisting orphan artwork file and retains safety backup',async()=>pair(async(a,ar,b,br,dir)=>{
+  createCampaign(a,{name:'Incoming',description:''},storeBanner(ar,draft,1,1)); const file=join(dir,'one.jdcbak'); await createBackup(a,ar,file,'0.2.0',prefs)
+  const preview=await previewRestore(b,br,file)
+  // An unregistered preexisting file must not be silently overwritten.
+  const asset=a.prepare('SELECT sha256 FROM asset_blobs').get()!, hash=String(asset.sha256)
+  const { mkdirSync }=await import('node:fs'); const dirPath=join(br,'assets','blobs',hash.slice(0,2)); mkdirSync(dirPath,{recursive:true}); writeFileSync(join(dirPath,hash),'wrong')
+  await assert.rejects(restoreBackup(b,br,file,preview.token,'0.2.0',prefs,false),/artwork failed/)
+  assert.deepEqual(listCampaigns(b),[]); assert.equal(readFileSync(join(dirPath,hash),'utf8'),'wrong'); assert.equal(readdirSync(join(br,'backups')).filter(f=>f.startsWith('JDCM-Pre-Restore')).length,1)
+}))
+it('rejects corrupted source after preview and leaves local data unchanged',async()=>pair(async(a,ar,b,br,dir)=>{
+  createCampaign(a,{name:'Incoming',description:''}); const file=join(dir,'one.jdcbak'); await createBackup(a,ar,file,'0.2.0',prefs)
+  const preview=await previewRestore(b,br,file); const bytes=readFileSync(file); bytes[100]^=1; writeFileSync(file,bytes)
+  await assert.rejects(restoreBackup(b,br,file,preview.token,'0.2.0',prefs,false),/CRC/); assert.deepEqual(listCampaigns(b),[])
+}))
+it('aborts restore when required safety backup fails',async()=>pair(async(a,ar,b,br,dir)=>{
+  createCampaign(a,{name:'Incoming',description:''}); const file=join(dir,'one.jdcbak'); await createBackup(a,ar,file,'0.2.0',prefs)
+  const banner=storeBanner(br,draft,1,1); const local=createCampaign(b,{name:'Local',description:''},banner)
+  rmSync(join(br,'assets','blobs',banner.sha256.slice(0,2),banner.sha256))
+  const preview=await previewRestore(b,br,file); await assert.rejects(restoreBackup(b,br,file,preview.token,'0.2.0',prefs,false),/missing/); assert.deepEqual(listCampaigns(b),[local])
+}))
+
+it('rolls back all database changes and newly published blobs on a forced insert failure',async()=>pair(async(a,ar,b,br,dir)=>{
+  const banner=storeBanner(ar,draft,1,1); createCampaign(a,{name:'Incoming',description:''},banner)
+  const file=join(dir,'one.jdcbak'); await createBackup(a,ar,file,'0.2.0',prefs)
+  const preview=await previewRestore(b,br,file)
+  b.exec("CREATE TEMP TRIGGER test_fail BEFORE INSERT ON main.record_heads BEGIN SELECT RAISE(ABORT,'forced merge failure'); END;")
+  await assert.rejects(restoreBackup(b,br,file,preview.token,'0.2.0',prefs,false),/forced merge failure/)
+  assert.deepEqual(listCampaigns(b),[]); assert.equal(b.prepare('SELECT count(*) AS n FROM revisions').get()?.n,0)
+  assert.equal(b.prepare('SELECT count(*) AS n FROM asset_blobs').get()?.n,0)
+  assert.equal(existsSync(join(br,'assets','blobs',banner.sha256.slice(0,2),banner.sha256)),false)
+  assert.deepEqual(b.prepare('PRAGMA foreign_key_check').all(),[]); assert.deepEqual(readdirSync(join(br,'staging')),[])
+  const safety=readdirSync(join(br,'backups')).find(f=>f.startsWith('JDCM-Pre-Restore'))!; assert.equal((await inspectBackup(br,join(br,'backups',safety))).campaigns.length,0)
+  b.exec('DROP TRIGGER temp.test_fail'); assert.equal((await merge(b,br,file)).library.length,1)
+}))
