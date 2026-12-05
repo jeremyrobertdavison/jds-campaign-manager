@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import type { AppInfo, StorageInfo } from '../../preload/index.d'
 import Versions from './components/Versions'
 import CampaignLibrary from './components/CampaignLibrary'
-import CampaignBanner, { BookMark } from './components/CampaignBanner'
+import { BookMark } from './components/CampaignBanner'
+import CampaignDashboard from './components/CampaignDashboard'
 import CampaignEditor from './components/CampaignEditor'
 import type { CampaignSummary } from '../../shared/campaign'
 
@@ -18,9 +19,14 @@ function initialTheme(): Theme {
   try { return localStorage.getItem('jdcm.theme') === 'light' ? 'light' : 'dark' } catch { return 'dark' }
 }
 
+const activeCampaignKey = 'jdcm.activeCampaignId'
+function initialCampaignId(): string | null {
+  try { return localStorage.getItem(activeCampaignKey) || null } catch { return null }
+}
+
 export default function App(): React.JSX.Element {
   const [theme, setTheme] = useState<Theme>(initialTheme)
-  const [page, setPage] = useState('Campaigns')
+  const [page, setPage] = useState(() => initialCampaignId() ? 'Dashboard' : 'Campaigns')
   const [info, setInfo] = useState<AppInfo | null>(null)
   const [storage, setStorage] = useState<StorageInfo | null>(null)
   const [storageError, setStorageError] = useState(false)
@@ -28,7 +34,7 @@ export default function App(): React.JSX.Element {
 
   const [campaigns, setCampaigns] = useState<CampaignSummary[] | null>(null)
   const [campaignError, setCampaignError] = useState('')
-  const [activeId, setActiveId] = useState<string | null>(null)
+  const [activeId, setActiveId] = useState<string | null>(initialCampaignId)
   const [reload, setReload] = useState(0)
   const [editor, setEditor] = useState<{ campaign?: CampaignSummary } | null>(null)
   const activeCampaign = campaigns?.find(campaign => campaign.id === activeId)
@@ -38,6 +44,33 @@ export default function App(): React.JSX.Element {
     void window.jdcm.listCampaigns().then(value => { if (active) { setCampaigns(value); setCampaignError('') } }).catch(() => { if (active) setCampaignError('Campaign library could not be loaded.') })
     return () => { active = false }
   }, [reload])
+
+  // Remember only a validated active campaign. A failed library read must not erase the preference.
+  useEffect(() => {
+    if (campaigns === null || campaignError) return
+    if (activeId && !campaigns.some(campaign => campaign.id === activeId)) {
+      setActiveId(null)
+      setPage('Campaigns')
+      try { localStorage.removeItem(activeCampaignKey) } catch { /* Local preference unavailable. */ }
+      return
+    }
+    try {
+      if (activeId) localStorage.setItem(activeCampaignKey, activeId)
+      else localStorage.removeItem(activeCampaignKey)
+    } catch { /* Keep the workspace usable in memory. */ }
+  }, [campaigns, activeId, campaignError])
+
+  function goToLibrary(): void {
+    try { localStorage.removeItem(activeCampaignKey) } catch { /* Local preference unavailable. */ }
+    setActiveId(null)
+    setPage('Campaigns')
+  }
+
+  function openCampaign(campaign: CampaignSummary): void {
+    try { localStorage.setItem(activeCampaignKey, campaign.id) } catch { /* Local preference unavailable. */ }
+    setActiveId(campaign.id)
+    setPage('Dashboard')
+  }
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -56,27 +89,22 @@ export default function App(): React.JSX.Element {
       <aside className="sidebar">
         <div className="brand"><span className="monogram"><BookMark /></span><div><strong>JD’s Campaign Manager</strong><small>Dungeon Master's workspace</small></div></div>
         <nav aria-label="Main navigation">
+          {activeCampaign && <section className="active-workspace"><p className="eyebrow">ACTIVE CAMPAIGN</p><strong>{activeCampaign.name}</strong><button className="nav-item library-link" onClick={goToLibrary}>← All Campaigns</button></section>}
           {groups.map(group => <section key={group.name} className="nav-group">
             <h2>{group.name}</h2>
-            {group.pages.map(item => <button type="button" key={item} className={page === item ? 'nav-item active' : 'nav-item'} aria-current={page === item ? 'page' : undefined} onClick={() => setPage(item)}>{item}</button>)}
+            {(group.name === 'Campaign' ? activeCampaign ? group.pages.filter(item => item !== 'Campaigns') : ['Campaigns'] : group.pages).map(item => <button type="button" key={item} className={page === item ? 'nav-item active' : 'nav-item'} aria-current={page === item ? 'page' : undefined} onClick={() => item === 'Campaigns' ? goToLibrary() : setPage(item)}>{item}</button>)}
+            {group.name === 'Campaign' && activeCampaign && <button className="nav-item" onClick={() => setEditor({ campaign: activeCampaign })}>Campaign Settings</button>}
           </section>)}
         </nav>
         <div className="sidebar-footer">{info ? `v${info.version}` : 'Version unavailable'} <span>Local desktop</span></div>
       </aside>
       <div className="workspace">
-        <header className="topbar"><span>JDCM / {page}</span><button className="outline" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</button></header>
+        <header className="topbar"><span className="workspace-crumb">{activeCampaign ? activeCampaign.name : 'JDCM'} / {page}</span><button className="outline" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</button></header>
         <main>
           {error && <p role="alert" className="notice">Application information could not be retrieved from the desktop process.</p>}
-          {page === 'Campaigns' ? <CampaignLibrary campaigns={campaigns} error={campaignError} activeId={activeId} onRetry={() => setReload(value => value + 1)} onCreate={() => setEditor({})} onEdit={campaign => setEditor({ campaign })} onOpen={campaign => { setActiveId(campaign.id); setPage('Dashboard') }} /> : page === 'Dashboard' && activeCampaign ? <>
-            <p className="eyebrow">ACTIVE CAMPAIGN</p><CampaignBanner campaign={activeCampaign} wide /><div className="campaign-heading"><div><h1 className="campaign-title">{activeCampaign.name}</h1><p className="subtitle">D&D 2024 · Campaign overview</p></div><button className="outline" onClick={() => setEditor({ campaign: activeCampaign })}>Edit Campaign</button></div><section className="panel"><h2>Campaign description</h2><p className="campaign-description">{activeCampaign.description || 'No description yet.'}</p><button className="outline" onClick={() => setPage('Campaigns')}>Switch campaign</button></section><p className="muted">Campaign tools will be enabled as they are implemented.</p>
-          </> : page === 'Dashboard' ? <>
-            <p className="eyebrow">YOUR CAMPAIGN WORKSPACE</p>
-            <h1>Welcome to JD's Campaign Manager</h1>
-            <p className="subtitle">Create. Prepare. Play. Remember.</p>
-            <section className="hero"><p className="eyebrow">CAMPAIGN MANAGEMENT</p><h2>Every adventure starts somewhere.</h2><p>Create or open a campaign in your local library.</p><button className="primary" onClick={() => setPage('Campaigns')}>Explore campaigns</button></section>
-            <div className="tiles">{[['Bestiary', 'Browse and create creatures.'], ['Session Planner', 'Prepare your next adventure.'], ['Quick Notes', 'Capture ideas as they arrive.']].map(([name, text]) => <button className="tile" key={name} onClick={() => setPage(name)}><strong>{name}</strong><span>{text}</span><small>Planned module</small></button>)}</div>
-            <section className="panel"><h2>Application foundation</h2><p>Local desktop application · D&D 2024 target ruleset · No account required</p><p className="muted">Campaign creation is available. Other modules and the SRD are planned.</p></section>
-          </> : page === 'Settings' ? <><h1>Settings</h1><section className="panel"><h2>Appearance</h2><p>Choose your preferred application theme.</p><div className="controls"><button className={theme === 'dark' ? 'primary' : 'outline'} aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button><button className={theme === 'light' ? 'primary' : 'outline'} aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>Light</button></div></section><section className="panel"><h2>Local storage</h2>{storage ? <dl className="details" style={{ overflowWrap: 'anywhere' }}><dt>Database status</dt><dd>{storage.status}</dd><dt>SQLite version</dt><dd>{storage.sqliteVersion}</dd><dt>Schema version</dt><dd>{storage.schemaVersion}</dd><dt>Installation ID</dt><dd>{storage.installationId}</dd><dt>Data directory</dt><dd>{storage.dataDirectory}</dd><dt>Database file</dt><dd>{storage.databasePath}</dd></dl> : <p role="status">{storageError ? 'Storage information unavailable.' : 'Loading storage information…'}</p>}<p className="muted">Campaign records are stored locally. Full backup tools are planned for a later milestone.</p></section></> : page === 'About'  ? <><h1>About JDCM</h1><section className="panel"><h2>JD's Campaign Manager</h2><p>Free and open-source campaign management software in development.</p>{info ? <Versions info={info} /> : <p>{error ? 'Desktop bridge unavailable.' : 'Loading application information…'}</p>}</section></> : <><p className="eyebrow">PLANNED MODULE</p><h1>{page}</h1><section className="panel"><h2>Not implemented yet</h2><p>This workspace is reserved for a future development milestone. No records can be created or modified here yet.</p><button className="outline" onClick={() => setPage('Dashboard')}>Return to dashboard</button></section></>}
+          {page === 'Campaigns' ? <CampaignLibrary campaigns={campaigns} error={campaignError} activeId={activeId} onRetry={() => setReload(value => value + 1)} onCreate={() => setEditor({})} onEdit={campaign => setEditor({ campaign })} onOpen={openCampaign} /> : page === 'Dashboard' && activeCampaign ? <CampaignDashboard key={activeCampaign.id} campaign={activeCampaign} onEdit={() => setEditor({ campaign: activeCampaign })} onLibrary={goToLibrary} /> : page === 'Dashboard' ? <>
+            {campaignError ? <div className="notice" role="alert">{campaignError} <button className="outline" onClick={() => setReload(value => value + 1)}>Retry</button> <button className="outline" onClick={goToLibrary}>All Campaigns</button></div> : campaigns === null ? <p role="status">Opening campaign…</p> : <section className="panel"><h2>Choose a campaign</h2><p>Open a campaign to enter its workspace.</p><button className="primary" onClick={goToLibrary}>All Campaigns</button></section>}
+          </> : page === 'Settings' ? <><h1>Settings</h1><section className="panel"><h2>Appearance</h2><p>Choose your preferred application theme.</p><div className="controls"><button className={theme === 'dark' ? 'primary' : 'outline'} aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button><button className={theme === 'light' ? 'primary' : 'outline'} aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>Light</button></div></section><section className="panel"><h2>Local storage</h2>{storage ? <dl className="details" style={{ overflowWrap: 'anywhere' }}><dt>Database status</dt><dd>{storage.status}</dd><dt>SQLite version</dt><dd>{storage.sqliteVersion}</dd><dt>Schema version</dt><dd>{storage.schemaVersion}</dd><dt>Installation ID</dt><dd>{storage.installationId}</dd><dt>Data directory</dt><dd>{storage.dataDirectory}</dd><dt>Database file</dt><dd>{storage.databasePath}</dd></dl> : <p role="status">{storageError ? 'Storage information unavailable.' : 'Loading storage information…'}</p>}<p className="muted">Campaign records are stored locally. Full backup tools are planned for a later milestone.</p></section></> : page === 'About'  ? <><h1>About JDCM</h1><section className="panel"><h2>JD's Campaign Manager</h2><p>Free and open-source campaign management software in development.</p>{info ? <Versions info={info} /> : <p>{error ? 'Desktop bridge unavailable.' : 'Loading application information…'}</p>}</section></> : <><p className="eyebrow">PLANNED MODULE</p><h1>{page}</h1><section className="panel"><h2>Not implemented yet</h2><p>This workspace is reserved for a future development milestone. No records can be created or modified here yet.</p><button className="outline" onClick={() => activeCampaign ? setPage('Dashboard') : goToLibrary()}>{activeCampaign ? 'Return to dashboard' : 'All Campaigns'}</button></section></>}
           {editor && <CampaignEditor key={editor.campaign?.id ?? 'new'} campaign={editor.campaign} onCancel={() => setEditor(null)} onSaved={saved => {
             setCampaigns(previous => previous?.some(item => item.id === saved.id) ? previous.map(item => item.id === saved.id ? saved : item) : [saved, ...(previous ?? [])])
             setEditor(null)

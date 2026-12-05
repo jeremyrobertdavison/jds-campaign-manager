@@ -4,7 +4,7 @@ import type { IpcMainInvokeEvent } from 'electron'
 import { openStorage } from './storage/database'
 import { chooseBanner, prepareBanner, settingsInput } from './bannerPicker'
 import { loadCampaignBanner } from './storage/bannerAssets'
-import { createCampaign, listCampaigns, updateCampaign } from './storage/campaigns'
+import { createCampaign, listCampaigns, updateCampaign, listCampaignActivity } from './storage/campaigns'
 import { pathToFileURL } from 'node:url'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 
@@ -92,6 +92,11 @@ void app.whenReady().then(async () => {
     validateSender(event)
     if (!storage) throw new Error('Storage unavailable')
     return listCampaigns(storage.db)
+  })
+  ipcMain.handle('jdcm:list-campaign-activity', (event, id: unknown) => {
+    validateSender(event)
+    if (!storage) throw new Error('Storage unavailable')
+    return listCampaignActivity(storage.db, id)
   })
   ipcMain.handle('jdcm:create-campaign', (event, input: unknown, change: unknown) => {
     validateSender(event)

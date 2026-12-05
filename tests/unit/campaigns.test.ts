@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { it } from 'vitest'
 import { migrate, migrations, openStorage } from '../../src/main/storage/database'
-import { createCampaign, listCampaigns, updateCampaign } from '../../src/main/storage/campaigns'
+import { createCampaign, listCampaigns, updateCampaign, listCampaignActivity } from '../../src/main/storage/campaigns'
 import { storeBanner, loadCampaignBanner, decodeBannerDraft, readBoundedImage } from '../../src/main/storage/bannerAssets'
 
 async function withStorage(run: (db: DatabaseSync, root: string) => void | Promise<void>): Promise<void> {
@@ -200,4 +200,54 @@ it('upgrades schema 2 without altering existing campaign identities or revision 
       assert.equal(readdirSync(join(root, 'backups')).filter(f => f.endsWith('.sqlite')).length, 1)
     } finally { db.close() }
   } finally { rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) }
+})
+
+it('reports actual creation and edits in revision order, ignoring no-op saves', async () => {
+  await withStorage(db => {
+    const campaign = createCampaign(db, { name: 'Original', description: '' })
+    updateCampaign(db, campaign.id, { name: 'Renamed', description: 'New description' })
+    updateCampaign(db, campaign.id, { name: 'Renamed', description: 'New description' })
+    const activity = listCampaignActivity(db, campaign.id)
+    assert.deepEqual(activity.map(a => [a.kind, a.changes]), [['updated', ['name', 'description']], ['created', []]])
+    assert.equal(activity[1].occurredAt, campaign.createdAt)
+    assert.equal(activity[0].revisionId, db.prepare('SELECT revision_id FROM record_heads WHERE record_id=?').get(campaign.id)?.revision_id)
+  })
+})
+
+it('reports banner changes from immutable history, including after reopening', async () => {
+  await withStorage(async (db, root) => {
+    const campaign = createCampaign(db, { name: 'Art', description: '' })
+    const input = { name: 'Art', description: '' }
+    updateCampaign(db, campaign.id, input, storeBanner(root, redBanner, 2, 2))
+    updateCampaign(db, campaign.id, input, storeBanner(root, blueBanner, 2, 2))
+    updateCampaign(db, campaign.id, input, null)
+    const expected = [['banner-removed'], ['banner-replaced'], ['banner-added'], []]
+    assert.deepEqual(listCampaignActivity(db, campaign.id).map(a => a.changes), expected)
+    const reopened = await openStorage(root)
+    try { assert.deepEqual(listCampaignActivity(reopened.db, campaign.id).map(a => a.changes), expected) }
+    finally { reopened.db.close() }
+  })
+})
+
+it('isolates activity by campaign identity and rejects unavailable or invalid identities', async () => {
+  await withStorage(db => {
+    const a = createCampaign(db, { name: 'Same name', description: '' })
+    const b = createCampaign(db, { name: 'Same name', description: '' })
+    updateCampaign(db, a.id, { name: 'A only', description: '' })
+    assert.equal(listCampaignActivity(db, a.id).length, 2)
+    assert.equal(listCampaignActivity(db, b.id).length, 1)
+    assert.throws(() => listCampaignActivity(db, b.scopeId), /unavailable/)
+    for (const invalid of [null, {}, "' OR 1=1", '00000000-0000-4000-8000-000000000099']) assert.throws(() => listCampaignActivity(db, invalid))
+  })
+})
+
+it('limits recent activity to the latest ten revisions without modifying history', async () => {
+  await withStorage(db => {
+    const campaign = createCampaign(db, { name: 'History', description: '' })
+    for (let n = 1; n <= 12; n++) updateCampaign(db, campaign.id, { name: 'History', description: String(n) })
+    const activity = listCampaignActivity(db, campaign.id)
+    const expected = db.prepare('SELECT revision_id FROM revisions WHERE record_id=? ORDER BY sequence_hint DESC LIMIT 10').all(campaign.id).map(row => row.revision_id)
+    assert.deepEqual(activity.map(a => a.revisionId), expected)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM revisions WHERE record_id=?').get(campaign.id)?.n, 13)
+  })
 })

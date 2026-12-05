@@ -1,4 +1,4 @@
-import type { CampaignSettingsInput, CampaignSummary, BannerChange, BannerDraft } from '../shared/campaign'
+import type { CampaignSettingsInput, CampaignSummary, CampaignActivity, BannerChange, BannerDraft } from '../shared/campaign'
 
 export interface AppInfo {
   name: string
@@ -21,6 +21,7 @@ declare global {
       getAppInfo: () => Promise<AppInfo>
       getStorageInfo: () => Promise<StorageInfo>
       listCampaigns: () => Promise<CampaignSummary[]>
+      listCampaignActivity: (id: string) => Promise<CampaignActivity[]>
       createCampaign: (input: CampaignSettingsInput, change: BannerChange) => Promise<CampaignSummary>
       updateCampaign: (id: string, input: CampaignSettingsInput, change: BannerChange) => Promise<CampaignSummary>
       chooseCampaignBanner: () => Promise<BannerDraft | null>

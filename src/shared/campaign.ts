@@ -20,3 +20,10 @@ export interface BannerDraft {
   base64: string
 }
 export type BannerChange = { kind: 'keep' } | { kind: 'remove' } | { kind: 'replace'; draft: BannerDraft }
+
+export interface CampaignActivity {
+  revisionId: string
+  occurredAt: string
+  kind: 'created' | 'updated'
+  changes: ('name' | 'description' | 'banner-added' | 'banner-replaced' | 'banner-removed')[]
+}

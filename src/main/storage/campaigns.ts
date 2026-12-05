@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { registerBanner } from './bannerAssets'
 import type { ManagedBanner } from './bannerAssets'
-import type { CampaignInput, CampaignSummary } from '../../shared/campaign'
+import type { CampaignInput, CampaignSummary, CampaignActivity } from '../../shared/campaign'
 
 // Reserved catalog identity, shared by all installations. Campaign scopes are separate.
 const catalogId = '00000000-0000-4000-8000-000000000001'
@@ -118,4 +118,34 @@ export function updateCampaign(db: DatabaseSync, id: unknown, raw: unknown, bann
     db.exec('COMMIT')
     return result
   } catch (error) { db.exec('ROLLBACK'); throw error }
+}
+
+// Read actual immutable campaign revisions; never manufacture activity entries.
+export function listCampaignActivity(db: DatabaseSync, id: unknown): CampaignActivity[] {
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error('Invalid campaign identity.')
+  const active = db.prepare(`SELECT r.record_id FROM records r
+    JOIN record_heads h ON h.record_id=r.record_id
+    JOIN revisions v ON v.record_id=r.record_id AND v.revision_id=h.revision_id
+    WHERE r.record_id=? AND r.type_key='campaign' AND r.scope_id=? AND json_extract(v.envelope_json,'$.content.lifecycle')='active'`).get(id, catalogId)
+  if (!active) throw new Error('Campaign is unavailable.')
+  const rows = db.prepare(`SELECT v.revision_id, v.created_at, v.envelope_json,
+    (SELECT p.envelope_json FROM revision_parents rp JOIN revisions p
+       ON p.record_id=rp.record_id AND p.revision_id=rp.parent_revision_id
+       WHERE rp.record_id=v.record_id AND rp.child_revision_id=v.revision_id
+       ORDER BY p.sequence_hint DESC, p.revision_id LIMIT 1) AS prior
+    FROM revisions v WHERE v.record_id=?
+    ORDER BY v.sequence_hint DESC, v.created_at DESC, v.revision_id LIMIT 10`).all(id)
+  return rows.map(row => {
+    const current = JSON.parse(String(row.envelope_json)).content
+    const previous = row.prior === null ? null : JSON.parse(String(row.prior)).content
+    const changes: CampaignActivity['changes'] = []
+    if (previous) {
+      if (current.name !== previous.name) changes.push('name')
+      if (current.data.description !== previous.data.description) changes.push('description')
+      const before = previous.assets.find((asset: CoverReference) => asset.role === 'cover')?.asset_id
+      const after = current.assets.find((asset: CoverReference) => asset.role === 'cover')?.asset_id
+      if (before !== after) changes.push(!before ? 'banner-added' : !after ? 'banner-removed' : 'banner-replaced')
+    }
+    return { revisionId: String(row.revision_id), occurredAt: String(row.created_at), kind: previous ? 'updated' : 'created', changes }
+  })
 }
