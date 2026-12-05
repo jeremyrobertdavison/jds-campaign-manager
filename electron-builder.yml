@@ -21,19 +21,19 @@ asarUnpack:
 win:
   executableName: JDCM
   target:
-    - target: nsis
+    - target: msi
       arch:
         - x64
 
-nsis:
+msi:
   artifactName: JDCM-Setup-${version}-${arch}.${ext}
   shortcutName: ${productName}
-  uninstallDisplayName: ${productName}
   createDesktopShortcut: true
   createStartMenuShortcut: true
   oneClick: true
   perMachine: false
-  deleteAppDataOnUninstall: false
+  runAfterFinish: false
+
 
 mac:
   category: public.app-category.utilities
@@ -57,5 +57,3 @@ extraResources:
   - from: THIRD_PARTY_NOTICES.md
     to: THIRD_PARTY_NOTICES.md
 
-toolsets:
-  nsis: "1.2.1"
