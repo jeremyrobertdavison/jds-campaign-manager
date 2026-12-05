@@ -56,3 +56,6 @@ appImage:
 extraResources:
   - from: THIRD_PARTY_NOTICES.md
     to: THIRD_PARTY_NOTICES.md
+
+toolsets:
+  nsis: "1.2.1"
