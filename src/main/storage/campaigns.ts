@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createHash, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import { registerBanner } from './bannerAssets'
+import { registerBanner, removeUnreferencedBannerBlob } from './bannerAssets'
 import type { ManagedBanner } from './bannerAssets'
-import type { CampaignInput, CampaignSummary, CampaignActivity } from '../../shared/campaign'
+import type { CampaignInput, CampaignSummary, CampaignActivity, CampaignStatus, CampaignPurgeResult } from '../../shared/campaign'
 
 // Reserved catalog identity, shared by all installations. Campaign scopes are separate.
 const catalogId = '00000000-0000-4000-8000-000000000001'
@@ -64,21 +64,23 @@ export function createCampaign(db: DatabaseSync, raw: unknown, banner?: ManagedB
     db.prepare('INSERT INTO record_index(record_id,revision_id,name,sort_name,lifecycle,visibility) VALUES (?, ?, ?, ?, ?, ?)').run(id, revisionId, name, name.toLowerCase(), 'active', 'dm_only')
     db.exec('COMMIT')
   } catch (error) { db.exec('ROLLBACK'); throw error }
-  return { id, scopeId, name, description, rulesProfile, createdAt, bannerAssetId: cover?.asset_id ?? null }
+  return { id, scopeId, name, description, rulesProfile, createdAt, updatedAt: createdAt, status: 'active', bannerAssetId: cover?.asset_id ?? null }
 }
 
 export function listCampaigns(db: DatabaseSync): CampaignSummary[] {
-  const rows = db.prepare(`SELECT r.record_id AS id, s.scope_id AS scopeId, r.created_at AS createdAt, v.envelope_json AS envelope
+  const rows = db.prepare(`SELECT r.record_id AS id, s.scope_id AS scopeId, r.created_at AS createdAt, v.created_at AS updatedAt, v.envelope_json AS envelope
     FROM records r JOIN scopes s ON s.owner_record_id=r.record_id AND s.kind='campaign'
     JOIN record_heads h ON h.record_id=r.record_id
     JOIN revisions v ON v.record_id=r.record_id AND v.revision_id=h.revision_id
-    WHERE r.type_key='campaign' AND r.scope_id=? AND json_extract(v.envelope_json,'$.content.lifecycle')='active'
+    WHERE r.type_key='campaign' AND r.scope_id=?
     ORDER BY r.created_at DESC, r.record_id`).all(catalogId)
   return rows.map(row => {
     const envelope = JSON.parse(String(row.envelope))
     const { name, description } = validateInput({ name: envelope.content.name, description: envelope.content.data.description })
     if (envelope.schema_version !== 1 || envelope.content.data.rules_profile !== rulesProfile) throw new Error('Unsupported campaign record.')
-    return { id: String(row.id), scopeId: String(row.scopeId), name, description, rulesProfile, createdAt: String(row.createdAt), bannerAssetId: envelope.content.assets.find((asset: CoverReference) => asset.role === 'cover')?.asset_id ?? null }
+    const status: unknown = envelope.content.lifecycle
+    if (status !== 'active' && status !== 'archived' && status !== 'deleted') throw new Error('Unsupported campaign lifecycle.')
+    return { id: String(row.id), scopeId: String(row.scopeId), name, description, rulesProfile, createdAt: String(row.createdAt), updatedAt: String(row.updatedAt), status, bannerAssetId: envelope.content.assets.find((asset: CoverReference) => asset.role === 'cover')?.asset_id ?? null }
   })
 }
 
@@ -120,6 +122,97 @@ export function updateCampaign(db: DatabaseSync, id: unknown, raw: unknown, bann
   } catch (error) { db.exec('ROLLBACK'); throw error }
 }
 
+// Lifecycle transitions are new revisions, not physical deletion. All asset and scope identities survive.
+export function changeCampaignStatus(db: DatabaseSync, id: unknown, action: unknown, expected: unknown): CampaignSummary {
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error('Invalid campaign identity.')
+  if (expected !== 'active' && expected !== 'archived' && expected !== 'deleted') throw new Error('Invalid campaign status.')
+  let status: CampaignStatus
+  if (action === 'archive' && expected === 'active') status = 'archived'
+  else if (action === 'delete' && (expected === 'active' || expected === 'archived')) status = 'deleted'
+  else if (action === 'restore' && (expected === 'archived' || expected === 'deleted')) status = 'active'
+  else throw new Error('Invalid campaign status transition.')
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const row = db.prepare(`SELECT v.revision_id, v.sequence_hint, v.envelope_json FROM records r
+      JOIN record_heads h ON h.record_id=r.record_id JOIN revisions v ON v.revision_id=h.revision_id AND v.record_id=r.record_id
+      WHERE r.record_id=? AND r.type_key='campaign' AND r.scope_id=?`).get(id, catalogId)
+    if (!row) throw new Error('Campaign is unavailable.')
+    const previous = JSON.parse(String(row.envelope_json))
+    if (previous.schema_version !== 1 || previous.content.data.rules_profile !== rulesProfile) throw new Error('Unsupported campaign record.')
+    if (previous.content.lifecycle !== expected) throw new Error('Campaign status changed. Refresh and try again.')
+    const content = { ...previous.content, lifecycle: status, data: { ...previous.content.data, status } }
+    const contentIdentity = { type: 'campaign', scope_id: catalogId, schema_version: 1, content }
+    const contentHash = hash(contentIdentity), revisionId = randomUUID(), now = new Date().toISOString(), sequence = Number(row.sequence_hint) + 1
+    const origin = db.prepare('SELECT installation_id FROM installation WHERE singleton=1').get()?.installation_id
+    if (typeof origin !== 'string') throw new Error('Installation metadata unavailable.')
+    const revisionIdentity = { ...contentIdentity, record_id: id, revision_id: revisionId, parent_revision_ids: [String(row.revision_id)], hash_version: 1, origin_installation_id: origin, created_at: now, sequence_hint: sequence, content_hash: contentHash }
+    const revisionHash = hash(revisionIdentity)
+    db.prepare('INSERT INTO revisions(revision_id,record_id,record_schema_version,hash_version,content_hash,revision_hash,origin_installation_id,created_at,sequence_hint,envelope_json) VALUES (?,?,1,1,?,?,?,?,?,?)').run(revisionId,id,contentHash,revisionHash,origin,now,sequence,canonical({...revisionIdentity,revision_hash:revisionHash}))
+    db.prepare('INSERT INTO revision_parents(record_id,child_revision_id,parent_revision_id) VALUES (?,?,?)').run(id,revisionId,String(row.revision_id))
+    // Copy existing projections to the new revision; historical projections remain untouched.
+    db.prepare('INSERT INTO revision_assets(revision_id,reference_id,asset_id,role,visibility) SELECT ?,reference_id,asset_id,role,visibility FROM revision_assets WHERE revision_id=?').run(revisionId,String(row.revision_id))
+    db.prepare('UPDATE record_heads SET revision_id=? WHERE record_id=?').run(revisionId,id)
+    db.prepare('UPDATE record_index SET revision_id=?,lifecycle=? WHERE record_id=?').run(revisionId,status,id)
+    const result = listCampaigns(db).find(c => c.id === id)
+    if (!result) throw new Error('Campaign is unavailable.')
+    db.exec('COMMIT')
+    return result
+  } catch (error) { db.exec('ROLLBACK'); throw error }
+}
+
+// Explicit, local-only destruction. Ordinary archive/delete/restore still create immutable revisions.
+// Schema 3 has no campaign-scoped content yet. Refuse nonempty scopes or newer schemas until
+// their dependencies are deliberately supported by the purge implementation.
+export function purgeCampaign(db: DatabaseSync, root: string, id: unknown, confirmation: unknown): CampaignPurgeResult {
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error('Invalid campaign identity.')
+  if (confirmation !== 'DELETE') throw new Error('Explicit deletion confirmation is required.')
+  const orphanHashes = new Set<string>()
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    if (db.prepare('PRAGMA user_version').get()?.user_version !== 3) throw new Error('Unsupported purge schema.')
+    const row = db.prepare(`SELECT s.scope_id FROM records r
+      JOIN scopes s ON s.owner_record_id=r.record_id AND s.kind='campaign'
+      JOIN record_heads h ON h.record_id=r.record_id JOIN revisions v ON v.record_id=r.record_id AND v.revision_id=h.revision_id
+      WHERE r.record_id=? AND r.type_key='campaign' AND r.scope_id=? AND json_extract(v.envelope_json,'$.content.lifecycle')='deleted'`).get(id,catalogId)
+    if (!row) throw new Error('Only campaigns in Trash may be permanently deleted.')
+    const scopeId = String(row.scope_id)
+    if (db.prepare('SELECT 1 FROM records WHERE scope_id=?').get(scopeId)) throw new Error('Campaign contains records this version cannot permanently delete.')
+    const assets = db.prepare(`SELECT DISTINCT a.asset_id,a.blob_sha256 FROM revision_assets ra
+      JOIN revisions v ON v.revision_id=ra.revision_id JOIN assets a ON a.asset_id=ra.asset_id WHERE v.record_id=?`).all(id)
+    db.prepare('DELETE FROM revision_assets WHERE revision_id IN (SELECT revision_id FROM revisions WHERE record_id=?)').run(id)
+    db.prepare('DELETE FROM record_index WHERE record_id=?').run(id)
+    db.prepare('DELETE FROM record_heads WHERE record_id=?').run(id)
+    db.prepare('DELETE FROM revision_parents WHERE record_id=?').run(id)
+    // SQLite DDL is transactional. Restore the exact immutable-history guard before commit;
+    // on any failure the rollback also restores it. No asynchronous work inside this transaction.
+    db.exec('DROP TRIGGER revisions_no_delete')
+    db.prepare('DELETE FROM revisions WHERE record_id=?').run(id)
+    db.exec("CREATE TRIGGER revisions_no_delete BEFORE DELETE ON revisions BEGIN SELECT RAISE(ABORT,'immutable revision'); END;")
+    db.prepare('DELETE FROM scopes WHERE scope_id=?').run(scopeId)
+    db.prepare('DELETE FROM records WHERE record_id=?').run(id)
+    for (const asset of assets) {
+      const assetId = String(asset.asset_id)
+      db.prepare(`DELETE FROM assets WHERE asset_id=? AND NOT EXISTS (SELECT 1 FROM revision_assets WHERE asset_id=?)
+        AND NOT EXISTS (SELECT 1 FROM assets WHERE derived_from_asset_id=?)`).run(assetId,assetId,assetId)
+      const hash = String(asset.blob_sha256)
+      if (!db.prepare('SELECT 1 FROM assets WHERE blob_sha256=?').get(hash)) {
+        db.prepare('DELETE FROM blob_presence WHERE sha256=?').run(hash)
+        db.prepare('DELETE FROM asset_blobs WHERE sha256=?').run(hash)
+        orphanHashes.add(hash)
+      }
+    }
+    if (db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('Purge would break database references.')
+    db.exec('COMMIT')
+  } catch (error) { db.exec('ROLLBACK'); throw error }
+  // Filesystem deletion follows the DB commit: a failed unlink can leave an orphan, never a broken live reference.
+  // Existing backups, exports and original image files are intentionally untouched.
+  let artworkCleanupPending = false
+  for (const hash of orphanHashes) {
+    try { removeUnreferencedBannerBlob(db, root, hash) } catch { artworkCleanupPending = true }
+  }
+  return { id, artworkCleanupPending }
+}
+
 // Read actual immutable campaign revisions; never manufacture activity entries.
 export function listCampaignActivity(db: DatabaseSync, id: unknown): CampaignActivity[] {
   if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error('Invalid campaign identity.')
@@ -140,6 +233,7 @@ export function listCampaignActivity(db: DatabaseSync, id: unknown): CampaignAct
     const previous = row.prior === null ? null : JSON.parse(String(row.prior)).content
     const changes: CampaignActivity['changes'] = []
     if (previous) {
+      if (current.lifecycle !== previous.lifecycle) changes.push(current.lifecycle === 'active' ? 'restored' : current.lifecycle === 'archived' ? 'archived' : 'deleted')
       if (current.name !== previous.name) changes.push('name')
       if (current.data.description !== previous.data.description) changes.push('description')
       const before = previous.assets.find((asset: CoverReference) => asset.role === 'cover')?.asset_id

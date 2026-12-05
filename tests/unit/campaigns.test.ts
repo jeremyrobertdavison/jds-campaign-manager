@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { it } from 'vitest'
 import { migrate, migrations, openStorage } from '../../src/main/storage/database'
-import { createCampaign, listCampaigns, updateCampaign, listCampaignActivity } from '../../src/main/storage/campaigns'
+import { createCampaign, listCampaigns, updateCampaign, listCampaignActivity, changeCampaignStatus, purgeCampaign } from '../../src/main/storage/campaigns'
+import { filterCampaigns } from '../../src/shared/campaign'
 import { storeBanner, loadCampaignBanner, decodeBannerDraft, readBoundedImage } from '../../src/main/storage/bannerAssets'
 
 async function withStorage(run: (db: DatabaseSync, root: string) => void | Promise<void>): Promise<void> {
@@ -105,7 +106,7 @@ it('edits campaign details with stable identity, immutable ancestry and no-op sa
     const campaign = createCampaign(db, { name: 'Original', description: 'First' })
     const initial = db.prepare('SELECT revision_id,envelope_json FROM revisions').get()!
     const updated = updateCampaign(db, campaign.id, { name: 'Updated', description: 'Second' })
-    assert.deepEqual(updated, { ...campaign, name: 'Updated', description: 'Second' })
+    assert.deepEqual(updated, { ...campaign, name: 'Updated', description: 'Second', updatedAt: String(db.prepare('SELECT created_at FROM revisions WHERE record_id=? ORDER BY sequence_hint DESC LIMIT 1').get(campaign.id)?.created_at) })
     assert.equal(db.prepare('SELECT envelope_json FROM revisions WHERE revision_id=?').get(String(initial.revision_id))?.envelope_json, initial.envelope_json)
     const head = db.prepare('SELECT revision_id FROM record_heads WHERE record_id=?').get(campaign.id)!
     assert.equal(db.prepare('SELECT parent_revision_id FROM revision_parents WHERE child_revision_id=?').get(String(head.revision_id))?.parent_revision_id, initial.revision_id)
@@ -249,5 +250,217 @@ it('limits recent activity to the latest ten revisions without modifying history
     const expected = db.prepare('SELECT revision_id FROM revisions WHERE record_id=? ORDER BY sequence_hint DESC LIMIT 10').all(campaign.id).map(row => row.revision_id)
     assert.deepEqual(activity.map(a => a.revisionId), expected)
     assert.equal(db.prepare('SELECT count(*) AS n FROM revisions WHERE record_id=?').get(campaign.id)?.n, 13)
+  })
+})
+
+it('searches campaign names and descriptions within the selected lifecycle and sorts without mutating input', async () => {
+  await withStorage(db => {
+    const a = createCampaign(db, { name: 'Zebra', description: 'Ocean adventure' })
+    const b = createCampaign(db, { name: 'Alpha', description: 'Forest adventure' })
+    const c = createCampaign(db, { name: 'Ocean archive', description: '' })
+    changeCampaignStatus(db, c.id, 'archive', 'active')
+    // Fixed timestamps make date-sort tests deterministic even in a fast test run.
+    const data = listCampaigns(db).map(row => row.id === a.id ? { ...row, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-03-01T00:00:00.000Z' } : row.id === b.id ? { ...row, createdAt: '2026-02-01T00:00:00.000Z', updatedAt: '2026-02-01T00:00:00.000Z' } : row)
+    const original = data.map(row => row.id)
+    assert.deepEqual(filterCampaigns(data, 'active', ' OCEAN ', 'name').map(row => row.id), [a.id])
+    assert.deepEqual(filterCampaigns(data, 'active', 'ALPHA', 'name').map(row => row.id), [b.id])
+    assert.deepEqual(filterCampaigns(data, 'archived', 'ocean', 'name').map(row => row.id), [c.id])
+    assert.deepEqual(filterCampaigns(data, 'deleted', '', 'name'), [])
+    assert.deepEqual(filterCampaigns(data, 'active', '', 'name').map(row => row.id), [b.id,a.id])
+    assert.deepEqual(filterCampaigns(data, 'active', '', 'created').map(row => row.id), [b.id,a.id])
+    assert.deepEqual(filterCampaigns(data, 'active', '', 'modified').map(row => row.id), [a.id,b.id])
+    assert.deepEqual(data.map(row => row.id), original)
+  })
+})
+
+it('archives and restores campaigns with intact identity, scope, revision ancestry and artwork', async () => {
+  await withStorage((db, root) => {
+    const a = createCampaign(db, { name: 'Keep', description: 'History' }, storeBanner(root, redBanner, 2, 2))
+    const b = createCampaign(db, { name: 'Other', description: '' })
+    const initial = db.prepare('SELECT revision_id,envelope_json FROM revisions WHERE record_id=?').get(a.id)!
+    const archived = changeCampaignStatus(db, a.id, 'archive', 'active')
+    assert.equal(archived.status, 'archived')
+    assert.equal(archived.scopeId, a.scopeId)
+    assert.equal(archived.bannerAssetId, a.bannerAssetId)
+    assert.deepEqual(filterCampaigns(listCampaigns(db), 'active', '', 'name'), [b])
+    assert.equal(loadCampaignBanner(db, root, a.id, a.bannerAssetId), `data:image/png;base64,${redBanner.base64}`)
+    const restored = changeCampaignStatus(db, a.id, 'restore', 'archived')
+    assert.deepEqual(restored, { ...a, updatedAt: restored.updatedAt })
+    assert.equal(db.prepare('SELECT envelope_json FROM revisions WHERE revision_id=?').get(String(initial.revision_id))?.envelope_json, initial.envelope_json)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM revision_assets').get()?.n, 3)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM revision_parents WHERE record_id=?').get(a.id)?.n, 2)
+    assert.equal(db.prepare('SELECT lifecycle FROM record_index WHERE record_id=?').get(a.id)?.lifecycle, 'active')
+    assert.deepEqual(listCampaignActivity(db, a.id).map(event => event.changes), [['restored'], ['archived'], []])
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
+  })
+})
+
+it('moves active and archived campaigns to recoverable trash without deleting records or assets', async () => {
+  await withStorage((db, root) => {
+    const a = createCampaign(db, { name: 'Active', description: 'Keep this' }, storeBanner(root, blueBanner, 2, 2))
+    const b = createCampaign(db, { name: 'Archive', description: '' })
+    changeCampaignStatus(db, b.id, 'archive', 'active')
+    changeCampaignStatus(db, a.id, 'delete', 'active')
+    changeCampaignStatus(db, b.id, 'delete', 'archived')
+    assert.equal(filterCampaigns(listCampaigns(db), 'active', '', 'name').length, 0)
+    assert.equal(filterCampaigns(listCampaigns(db), 'deleted', '', 'name').length, 2)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM records').get()?.n, 2)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM scopes').get()?.n, 3)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM assets').get()?.n, 1)
+    const restored = changeCampaignStatus(db, a.id, 'restore', 'deleted')
+    assert.deepEqual(restored, { ...a, updatedAt: restored.updatedAt })
+    assert.equal(loadCampaignBanner(db, root, a.id, a.bannerAssetId), `data:image/png;base64,${blueBanner.base64}`)
+    assert.equal(changeCampaignStatus(db, b.id, 'restore', 'deleted').status, 'active')
+    assert.deepEqual(listCampaignActivity(db, a.id).map(event => event.changes), [['restored'], ['deleted'], []])
+  })
+})
+
+it('rejects invalid or stale transitions and editing or opening activity for inactive campaigns', async () => {
+  await withStorage(db => {
+    const a = createCampaign(db, { name: 'Locked', description: '' })
+    for (const [id, action, expected] of [[a.scopeId,'archive','active'], [a.id,'restore','active'], [a.id,'purge','active'], [a.id,'archive','bogus'], [null,'archive','active']]) assert.throws(() => changeCampaignStatus(db,id,action,expected))
+    changeCampaignStatus(db,a.id,'archive','active')
+    assert.throws(() => changeCampaignStatus(db,a.id,'delete','active'), /status changed/)
+    assert.throws(() => updateCampaign(db,a.id,{name:'Invalid',description:''}), /unavailable/)
+    assert.throws(() => listCampaignActivity(db,a.id), /unavailable/)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM revisions').get()?.n,2)
+    changeCampaignStatus(db,a.id,'delete','archived')
+    assert.throws(() => changeCampaignStatus(db,a.id,'delete','deleted'))
+    assert.throws(() => updateCampaign(db,a.id,{name:'Invalid',description:''}), /unavailable/)
+  })
+})
+
+it('persists lifecycle and real head modification dates after reopening', async () => {
+  await withStorage(async (db,root) => {
+    const a = createCampaign(db,{name:'Archive',description:''})
+    const b = createCampaign(db,{name:'Trash',description:''})
+    const archived = changeCampaignStatus(db,a.id,'archive','active')
+    const deleted = changeCampaignStatus(db,b.id,'delete','active')
+    const reopened = await openStorage(root)
+    try {
+      assert.equal(reopened.info.schemaVersion,3)
+      assert.deepEqual(filterCampaigns(listCampaigns(reopened.db),'archived','','name'),[archived])
+      assert.deepEqual(filterCampaigns(listCampaigns(reopened.db),'deleted','','name'),[deleted])
+      const head = reopened.db.prepare('SELECT v.created_at,v.envelope_json FROM record_heads h JOIN revisions v ON v.revision_id=h.revision_id WHERE h.record_id=?').get(b.id)!
+      assert.equal(deleted.updatedAt,head.created_at)
+      assert.equal(JSON.parse(String(head.envelope_json)).content.data.status,'deleted')
+    } finally { reopened.db.close() }
+  })
+})
+
+it('rolls back a failed lifecycle revision and retains the previous head and artwork', async () => {
+  await withStorage((db,root) => {
+    const a = createCampaign(db,{name:'Safe',description:''},storeBanner(root, redBanner,2,2))
+    const head = db.prepare('SELECT revision_id FROM record_heads WHERE record_id=?').get(a.id)?.revision_id
+    db.exec("CREATE TRIGGER fail_status BEFORE UPDATE ON record_index BEGIN SELECT RAISE(ABORT,'status failure'); END;")
+    assert.throws(() => changeCampaignStatus(db,a.id,'delete','active'), /status failure/)
+    assert.deepEqual(listCampaigns(db),[a])
+    assert.equal(db.prepare('SELECT revision_id FROM record_heads WHERE record_id=?').get(a.id)?.revision_id,head)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM revisions').get()?.n,1)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM revision_assets').get()?.n,1)
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
+  })
+})
+
+
+it('permanently deletes only trashed campaigns with explicit confirmation', async () => {
+  await withStorage((db, root) => {
+    const a = createCampaign(db, {name:'A',description:''})
+    const b = createCampaign(db, {name:'B',description:''})
+    assert.throws(() => purgeCampaign(db, root, a.id, 'DELETE'), /Only campaigns in Trash/)
+    changeCampaignStatus(db,a.id,'archive','active')
+    assert.throws(() => purgeCampaign(db,root,a.id,'DELETE'), /Only campaigns in Trash/)
+    changeCampaignStatus(db,a.id,'delete','archived')
+    assert.throws(() => purgeCampaign(db,root,a.id,'delete'), /confirmation/)
+    assert.throws(() => purgeCampaign(db,root,'invalid','DELETE'), /identity/)
+    assert.equal(listCampaigns(db).length,2)
+    assert.deepEqual(purgeCampaign(db,root,a.id,'DELETE'), {id:a.id,artworkCleanupPending:false})
+    assert.deepEqual(listCampaigns(db),[b])
+    for (const table of ['records','revisions','record_index','record_heads','revision_parents']) assert.equal(db.prepare(`SELECT count(*) AS n FROM ${table} WHERE record_id=?`).get(a.id)?.n,0)
+    assert.equal(db.prepare('SELECT 1 FROM scopes WHERE scope_id=?').get(a.scopeId),undefined)
+    assert.throws(() => changeCampaignStatus(db,a.id,'restore','deleted'), /unavailable/)
+    assert.throws(() => db.prepare('DELETE FROM revisions WHERE record_id=?').run(b.id), /immutable revision/)
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
+  })
+})
+
+it('purges exclusive historical artwork but preserves shared bytes and original files', async () => {
+  await withStorage((db,root) => {
+    const red = storeBanner(root,redBanner,2,2), blue = storeBanner(root,blueBanner,2,2)
+    const shared = storeBanner(root,redBanner,2,2)
+    const a = createCampaign(db,{name:'A',description:''},red)
+    updateCampaign(db,a.id,{name:'A',description:'updated'},blue)
+    const b = createCampaign(db,{name:'B',description:''},shared)
+    const original = join(root,'original.png'); writeFileSync(original,Buffer.from(blueBanner.base64,'base64'))
+    const snapshot = join(root,'backups','old.txt'); writeFileSync(snapshot,'existing backup')
+    changeCampaignStatus(db,a.id,'delete','active')
+    assert.equal(purgeCampaign(db,root,a.id,'DELETE').artworkCleanupPending,false)
+    const blob = (hash: string): string => join(root,'assets','blobs',hash.slice(0,2),hash)
+    assert.equal(existsSync(blob(blue.sha256)),false)
+    assert.equal(existsSync(blob(red.sha256)),true)
+    assert.equal(existsSync(original),true); assert.equal(existsSync(snapshot),true)
+    assert.equal(loadCampaignBanner(db,root,b.id,shared.assetId),`data:image/png;base64,${redBanner.base64}`)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM assets').get()?.n,1)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM asset_blobs').get()?.n,1)
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
+  })
+})
+
+it('rolls back purge, including the immutable revision guard, on failure', async () => {
+  await withStorage((db,root) => {
+    const banner = storeBanner(root,redBanner,2,2)
+    const a = createCampaign(db,{name:'A',description:''},banner)
+    changeCampaignStatus(db,a.id,'delete','active')
+    const before = listCampaigns(db)
+    db.exec("CREATE TRIGGER test_purge_failure BEFORE DELETE ON records BEGIN SELECT RAISE(ABORT,'purge failed'); END;")
+    assert.throws(() => purgeCampaign(db,root,a.id,'DELETE'), /purge failed/)
+    assert.deepEqual(listCampaigns(db),before)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM revisions WHERE record_id=?').get(a.id)?.n,2)
+    assert.equal(loadCampaignBanner(db,root,a.id,banner.assetId),`data:image/png;base64,${redBanner.base64}`)
+    assert.throws(() => db.prepare('DELETE FROM revisions WHERE record_id=?').run(a.id),/immutable revision/)
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
+  })
+})
+
+it('refuses purge of a scope containing future campaign records', async () => {
+  await withStorage((db,root) => {
+    const a = createCampaign(db,{name:'A',description:''})
+    changeCampaignStatus(db,a.id,'delete','active')
+    db.prepare('INSERT INTO records(record_id,type_key,scope_id,created_at) VALUES (?,?,?,?)').run('future-child','npc',a.scopeId,a.createdAt)
+    assert.throws(() => purgeCampaign(db,root,a.id,'DELETE'), /contains records/)
+    assert.equal(listCampaigns(db)[0].status,'deleted')
+    assert.equal(db.prepare('SELECT count(*) AS n FROM records').get()?.n,2)
+  })
+})
+
+it('persists permanent deletion across reopening the database', async () => {
+  const root = mkdtempSync(join(tmpdir(),'jdcm-purge-test-'))
+  try {
+    const {db} = await openStorage(root)
+    let keep: string
+    try {
+      const a = createCampaign(db,{name:'A',description:''})
+      keep = createCampaign(db,{name:'B',description:''}).id
+      changeCampaignStatus(db,a.id,'delete','active')
+      purgeCampaign(db,root,a.id,'DELETE')
+    } finally {db.close()}
+    const reopened = await openStorage(root)
+    try {assert.deepEqual(listCampaigns(reopened.db).map(c=>c.id),[keep]); assert.deepEqual(reopened.db.prepare('PRAGMA foreign_key_check').all(),[])} finally {reopened.db.close()}
+  } finally {rmSync(root,{recursive:true,force:true,maxRetries:5,retryDelay:100})}
+})
+
+
+it('reports failed orphan file cleanup without breaking surviving campaign data', async () => {
+  await withStorage((db,root) => {
+    const banner = storeBanner(root,redBanner,2,2)
+    const a = createCampaign(db,{name:'A',description:''},banner)
+    const b = createCampaign(db,{name:'B',description:''})
+    const blob = join(root,'assets','blobs',banner.sha256.slice(0,2),banner.sha256)
+    rmSync(blob); mkdirSync(blob); writeFileSync(join(blob,'locked-placeholder'),'do not recursively delete')
+    changeCampaignStatus(db,a.id,'delete','active')
+    assert.deepEqual(purgeCampaign(db,root,a.id,'DELETE'),{id:a.id,artworkCleanupPending:true})
+    assert.deepEqual(listCampaigns(db),[b])
+    assert.equal(existsSync(join(blob,'locked-placeholder')),true)
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
   })
 })

@@ -89,3 +89,9 @@ export function loadCampaignBanner(db: DatabaseSync, root: string, campaignId: u
     return `data:${row.media_type};base64,${bytes.toString('base64')}`
   } catch { return null }
 }
+
+// Called after a successful purge transaction. Never remove a blob still registered in SQLite.
+export function removeUnreferencedBannerBlob(db: DatabaseSync, root: string, hash: string): void {
+  if (db.prepare('SELECT 1 FROM asset_blobs WHERE sha256=?').get(hash)) return
+  rmSync(blobPath(root, hash), { force: true })
+}

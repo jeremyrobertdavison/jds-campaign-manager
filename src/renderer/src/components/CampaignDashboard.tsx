@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useState } from 'react'
-import type { CampaignActivity, CampaignSummary } from '../../../shared/campaign'
+import type { CampaignActivity, CampaignSummary, CampaignAction } from '../../../shared/campaign'
 import CampaignBanner from './CampaignBanner'
 
 const labels: Record<CampaignActivity['changes'][number], string> = {
@@ -8,7 +8,10 @@ const labels: Record<CampaignActivity['changes'][number], string> = {
   description: 'Description updated',
   'banner-added': 'Banner added',
   'banner-replaced': 'Banner replaced',
-  'banner-removed': 'Banner removed'
+  'banner-removed': 'Banner removed',
+  archived: 'Campaign archived',
+  deleted: 'Campaign moved to trash',
+  restored: 'Campaign restored'
 }
 
 function dateLabel(value: string): string {
@@ -16,7 +19,7 @@ function dateLabel(value: string): string {
   return Number.isNaN(date.getTime()) ? 'Date unavailable' : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-export default function CampaignDashboard({ campaign, onEdit, onLibrary }: { campaign: CampaignSummary; onEdit: () => void; onLibrary: () => void }): React.JSX.Element {
+export default function CampaignDashboard({ campaign, onEdit, onLibrary, onAction }: { campaign: CampaignSummary; onEdit: () => void; onLibrary: () => void; onAction: (action: CampaignAction) => void }): React.JSX.Element {
   const [activity, setActivity] = useState<CampaignActivity[] | null>(null)
   const [error, setError] = useState(false)
   const [retry, setRetry] = useState(0)
@@ -34,6 +37,7 @@ export default function CampaignDashboard({ campaign, onEdit, onLibrary }: { cam
     <CampaignBanner campaign={campaign} wide />
     <div className="campaign-heading"><div><h1 className="campaign-title">{campaign.name}</h1><p className="subtitle">D&D 2024 · Campaign overview</p></div><div className="controls wrap-controls"><button className="outline" onClick={onLibrary}>All Campaigns</button><button className="primary" onClick={onEdit}>Campaign Settings</button></div></div>
     <section className="panel"><h2>Campaign description</h2><p className="campaign-description">{campaign.description || 'No description yet.'}</p><p className="muted">Created {dateLabel(campaign.createdAt)}</p></section>
+    <section className="panel"><h2>Campaign administration</h2><p className="muted">Archive or move this campaign to Trash. Both actions are reversible.</p><div className="controls wrap-controls"><button className="outline" onClick={() => onAction('archive')}>Archive campaign</button><button className="outline campaign-danger" onClick={() => onAction('delete')}>Delete campaign</button></div></section>
     <h2>Campaign at a glance</h2>
     <div className="dashboard-stats">{['Player Characters', 'NPCs', 'Sessions', 'Campaign Notes'].map(label => <section key={label} className="panel dashboard-stat"><h3>{label}</h3><p className="muted">Not yet available</p></section>)}</div>
     <div className="dashboard-panels">
