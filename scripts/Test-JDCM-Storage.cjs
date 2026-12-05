@@ -17,10 +17,11 @@ async function run() {
     const file = path.join(temp, 'database.cjs')
     fs.writeFileSync(file, ts.transpileModule(input, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText)
     const { openStorage, migrate, migrations } = require(file)
+    const current = migrations.length
     const root = path.join(temp, 'data')
     let storage = await openStorage(root); db = storage.db
     const id = storage.info.installationId
-    assert.equal(storage.info.schemaVersion, 1)
+    assert.equal(storage.info.schemaVersion, current)
     assert.equal(storage.info.status, 'Ready')
     assert.match(id, /^[0-9a-f-]{36}$/)
     assert.ok(fs.existsSync(storage.info.databasePath))
@@ -33,20 +34,20 @@ async function run() {
     db.close(); db = undefined
     storage = await openStorage(root); db = storage.db
     assert.equal(storage.info.installationId, id)
-    assert.equal(db.prepare('SELECT count(*) AS n FROM schema_migrations').get().n, 1)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM schema_migrations').get().n, current)
     pass('ST-03 - Reopen preserves identity and migration is idempotent')
     const backups = path.join(root, 'backups')
-    const failed = [...migrations, {version: 2, sql: 'CREATE TABLE rollback_probe (id INTEGER PRIMARY KEY); INVALID SQL;'}]
+    const failed = [...migrations, {version: current + 1, sql: 'CREATE TABLE rollback_probe (id INTEGER PRIMARY KEY); INVALID SQL;'}]
     await assert.rejects(migrate(db, backups, failed))
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 1)
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, current)
     assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name='rollback_probe'").get().n, 0)
-    assert.equal(db.prepare('SELECT count(*) AS n FROM schema_migrations').get().n, 1)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM schema_migrations').get().n, current)
     pass('ST-04 - Failed migration rolls back schema and ledger')
-    const next = [...migrations, {version: 2, sql: 'CREATE TABLE upgrade_probe (id INTEGER PRIMARY KEY) STRICT;'}]
+    const next = [...migrations, {version: current + 1, sql: 'CREATE TABLE upgrade_probe (id INTEGER PRIMARY KEY) STRICT;'}]
     await migrate(db, backups, next)
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 2)
-    assert.equal(db.prepare('SELECT schema_version FROM installation').get().schema_version, 2)
-    assert.equal(db.prepare('SELECT count(*) AS n FROM schema_migrations').get().n, 2)
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, current + 1)
+    assert.equal(db.prepare('SELECT schema_version FROM installation').get().schema_version, current + 1)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM schema_migrations').get().n, current + 1)
     pass('ST-05 - Valid upgrade updates schema and ledger together')
     const snapshots = fs.readdirSync(backups).filter(n => n.endsWith('.sqlite'))
     assert.equal(snapshots.length, 2)
@@ -54,7 +55,7 @@ async function run() {
       const copy = new DatabaseSync(path.join(backups, name), {readOnly:true})
       try {
         assert.equal(copy.prepare('PRAGMA integrity_check').get().integrity_check, 'ok')
-        assert.equal(copy.prepare('PRAGMA user_version').get().user_version, 1)
+        assert.equal(copy.prepare('PRAGMA user_version').get().user_version, current)
         assert.equal(copy.prepare('SELECT installation_id FROM installation').get().installation_id, id)
       } finally { copy.close() }
     }

@@ -1,3 +1,5 @@
+import type { CampaignInput, CampaignSummary } from '../shared/campaign'
+
 export interface AppInfo {
   name: string
   version: string
@@ -18,6 +20,8 @@ declare global {
     jdcm: {
       getAppInfo: () => Promise<AppInfo>
       getStorageInfo: () => Promise<StorageInfo>
+      listCampaigns: () => Promise<CampaignSummary[]>
+      createCampaign: (input: CampaignInput) => Promise<CampaignSummary>
     }
   }
 }

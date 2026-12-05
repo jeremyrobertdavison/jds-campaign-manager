@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, session, dialog } from 'electron'
 import { join } from 'node:path'
 import type { IpcMainInvokeEvent } from 'electron'
 import { openStorage } from './storage/database'
+import { createCampaign, listCampaigns } from './storage/campaigns'
 import { pathToFileURL } from 'node:url'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 
@@ -83,6 +84,17 @@ void app.whenReady().then(async () => {
     validateSender(event)
     if (!storage) throw new Error('Storage unavailable')
     return storage.info
+  })
+
+  ipcMain.handle('jdcm:list-campaigns', (event) => {
+    validateSender(event)
+    if (!storage) throw new Error('Storage unavailable')
+    return listCampaigns(storage.db)
+  })
+  ipcMain.handle('jdcm:create-campaign', (event, input: unknown) => {
+    validateSender(event)
+    if (!storage) throw new Error('Storage unavailable')
+    return createCampaign(storage.db, input)
   })
 
   createWindow()
