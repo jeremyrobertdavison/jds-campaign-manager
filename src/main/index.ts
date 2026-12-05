@@ -2,6 +2,8 @@ import { app, BrowserWindow, ipcMain, session, dialog } from 'electron'
 import { join } from 'node:path'
 import type { IpcMainInvokeEvent } from 'electron'
 import { openStorage } from './storage/database'
+import { createBackup, parseBackupPreferences } from './backup/createBackup'
+import { inspectBackup } from './backup/inspectBackup'
 import { chooseBanner, prepareBanner, settingsInput } from './bannerPicker'
 import { loadCampaignBanner } from './storage/bannerAssets'
 import { createCampaign, listCampaigns, updateCampaign, listCampaignActivity, changeCampaignStatus, purgeCampaign } from './storage/campaigns'
@@ -36,6 +38,7 @@ function createWindow(): void {
     }
   })
 
+  window.on('close', (event) => { if (backupInProgress || inspectionInProgress) event.preventDefault() })
   window.once('ready-to-show', () => window.show())
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event) => event.preventDefault())
@@ -49,6 +52,11 @@ function createWindow(): void {
 }
 
 let storage: Awaited<ReturnType<typeof openStorage>> | undefined
+let backupInProgress = false
+let inspectionInProgress = false
+function requireWritableStorage(): void {
+  if (backupInProgress) throw new Error('A backup is in progress. Try again when it completes.')
+}
 const dataRoot = join(
   process.platform === 'win32' ? (process.env.LOCALAPPDATA || app.getPath('appData')) : app.getPath('appData'),
   is.dev ? 'JDCM-dev' : 'JDCM'
@@ -88,6 +96,41 @@ void app.whenReady().then(async () => {
     return storage.info
   })
 
+  ipcMain.handle('jdcm:create-backup', async (event, rawPreferences: unknown) => {
+    validateSender(event)
+    if (!storage) throw new Error('Storage unavailable')
+    if (backupInProgress || inspectionInProgress) throw new Error('A backup operation is already in progress.')
+    const preferences = parseBackupPreferences(rawPreferences)
+    const window = BrowserWindow.fromWebContents(event.sender)
+    if (!window) throw new Error('Window unavailable')
+    backupInProgress = true
+    try {
+      const date = new Date().toISOString().replace(/[:.]/g, '-')
+      const result = await dialog.showSaveDialog(window, {
+        title: 'Create complete JDCM backup',
+        defaultPath: join(dataRoot, 'backups', `JDCM-Backup-${date}.jdcbak`),
+        filters: [{ name: 'JDCM backup', extensions: ['jdcbak'] }]
+      })
+      if (result.canceled || !result.filePath) return null
+      const target = /\.jdcbak$/i.test(result.filePath) ? result.filePath : `${result.filePath}.jdcbak`
+      return await createBackup(storage.db, dataRoot, target, app.getVersion(), preferences)
+    } finally { backupInProgress = false }
+  })
+
+  ipcMain.handle('jdcm:inspect-backup', async (event) => {
+    validateSender(event)
+    if (!storage) throw new Error('Storage unavailable')
+    if (backupInProgress || inspectionInProgress) throw new Error('A backup operation is already in progress.')
+    const window = BrowserWindow.fromWebContents(event.sender)
+    if (!window) throw new Error('Window unavailable')
+    inspectionInProgress = true
+    try {
+      const result = await dialog.showOpenDialog(window, { title: 'Inspect JDCM backup', defaultPath: join(dataRoot, 'backups'), properties: ['openFile'], filters: [{ name: 'JDCM backup', extensions: ['jdcbak'] }] })
+      if (result.canceled || !result.filePaths[0]) return null
+      return await inspectBackup(dataRoot, result.filePaths[0])
+    } finally { inspectionInProgress = false }
+  })
+
   ipcMain.handle('jdcm:list-campaigns', (event) => {
     validateSender(event)
     if (!storage) throw new Error('Storage unavailable')
@@ -95,11 +138,13 @@ void app.whenReady().then(async () => {
   })
   ipcMain.handle('jdcm:change-campaign-status', (event, id: unknown, action: unknown, expected: unknown) => {
     validateSender(event)
+    requireWritableStorage()
     if (!storage) throw new Error('Storage unavailable')
     return changeCampaignStatus(storage.db, id, action, expected)
   })
   ipcMain.handle('jdcm:purge-campaign', (event, id: unknown, confirmation: unknown) => {
     validateSender(event)
+    requireWritableStorage()
     if (!storage) throw new Error('Storage unavailable')
     return purgeCampaign(storage.db, dataRoot, id, confirmation)
   })
@@ -110,11 +155,13 @@ void app.whenReady().then(async () => {
   })
   ipcMain.handle('jdcm:create-campaign', (event, input: unknown, change: unknown) => {
     validateSender(event)
+    requireWritableStorage()
     if (!storage) throw new Error('Storage unavailable')
     return createCampaign(storage.db, settingsInput(input), prepareBanner(dataRoot, change) ?? undefined)
   })
   ipcMain.handle('jdcm:update-campaign', (event, id: unknown, input: unknown, change: unknown) => {
     validateSender(event)
+    requireWritableStorage()
     if (!storage) throw new Error('Storage unavailable')
     return updateCampaign(storage.db, id, settingsInput(input), prepareBanner(dataRoot, change))
   })
@@ -138,7 +185,8 @@ void app.whenReady().then(async () => {
   dialog.showErrorBox('JDCM storage initialization failed', `${String(error)}\n\nData folder: ${dataRoot}\nNo reset was attempted. Keep your database and contact support.`)
   app.quit()
 })
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
+  if (backupInProgress || inspectionInProgress) { event.preventDefault(); return }
   if (storage) { storage.db.close(); storage = undefined }
 })
 app.on('window-all-closed', () => app.quit())

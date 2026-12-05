@@ -1,7 +1,11 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { CampaignSettingsInput, BannerChange, CampaignAction, CampaignStatus } from '../shared/campaign'
 
+import type { BackupPreferences } from '../shared/backup'
+
 contextBridge.exposeInMainWorld('jdcm', {
+  inspectBackup: () => ipcRenderer.invoke('jdcm:inspect-backup'),
+  createBackup: (preferences: BackupPreferences) => ipcRenderer.invoke('jdcm:create-backup', preferences),
   getAppInfo: () => ipcRenderer.invoke('jdcm:get-app-info'),
   getStorageInfo: () => ipcRenderer.invoke('jdcm:get-storage-info'),
   listCampaigns: () => ipcRenderer.invoke('jdcm:list-campaigns'),

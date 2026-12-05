@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import type { BackupResult, BackupInspection } from '../../shared/backup'
 import type { AppInfo, StorageInfo } from '../../preload/index.d'
 import Versions from './components/Versions'
+import BackupPage from './components/BackupPage'
 import CampaignLibrary from './components/CampaignLibrary'
 import { BookMark } from './components/CampaignBanner'
 import CampaignDashboard from './components/CampaignDashboard'
@@ -25,7 +27,28 @@ function initialCampaignId(): string | null {
   try { return localStorage.getItem(activeCampaignKey) || null } catch { return null }
 }
 
+const collapsedGroupsKey = 'jdcm.collapsedNavGroups'
+function initialCollapsedGroups(): string[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(collapsedGroupsKey) ?? '[]')
+    return Array.isArray(value) ? groups.map(g => g.name).filter(name => value.includes(name)) : []
+  } catch { return [] }
+}
+
 export default function App(): React.JSX.Element {
+  const [collapsedGroups, setCollapsedGroups] = useState<string[]>(initialCollapsedGroups)
+  const [inspectionBusy, setInspectionBusy] = useState(false)
+  const [inspection, setInspection] = useState<BackupInspection | null>(null)
+  const [inspectionError, setInspectionError] = useState('')
+  useEffect(() => {
+    try { localStorage.setItem(collapsedGroupsKey, JSON.stringify(collapsedGroups)) } catch { /* Use in-memory preferences. */ }
+  }, [collapsedGroups])
+  function toggleGroup(name: string): void {
+    setCollapsedGroups(previous => previous.includes(name) ? previous.filter(item => item !== name) : [...previous, name])
+  }
+  const [backupBusy, setBackupBusy] = useState(false)
+  const [backupResult, setBackupResult] = useState<BackupResult | null>(null)
+  const [backupError, setBackupError] = useState('')
   const [theme, setTheme] = useState<Theme>(initialTheme)
   const [page, setPage] = useState(() => initialCampaignId() ? 'Dashboard' : 'Campaigns')
   const [info, setInfo] = useState<AppInfo | null>(null)
@@ -63,6 +86,26 @@ export default function App(): React.JSX.Element {
     } catch { /* Keep the workspace usable in memory. */ }
   }, [campaigns, activeId, campaignError])
 
+  async function exportBackup(): Promise<void> {
+    if (backupBusy || inspectionBusy) return
+    setBackupBusy(true); setBackupError('')
+    try {
+      const result = await window.jdcm.createBackup({ theme, activeCampaignId: activeId })
+      if (result) setBackupResult(result)
+    } catch (error) { setBackupError(error instanceof Error ? error.message : 'Backup creation failed.') }
+    finally { setBackupBusy(false) }
+  }
+
+  async function inspectSelectedBackup(): Promise<void> {
+    if (backupBusy || inspectionBusy) return
+    setInspectionBusy(true); setInspectionError(''); setInspection(null)
+    try {
+      const result = await window.jdcm.inspectBackup()
+      if (result) setInspection(result)
+    } catch (error) { setInspectionError(error instanceof Error ? error.message : 'Backup inspection failed.') }
+    finally { setInspectionBusy(false) }
+  }
+
   function goToLibrary(): void {
     try { localStorage.removeItem(activeCampaignKey) } catch { /* Local preference unavailable. */ }
     setActiveId(null)
@@ -95,9 +138,11 @@ export default function App(): React.JSX.Element {
         <nav aria-label="Main navigation">
           {activeCampaign && <section className="active-workspace"><p className="eyebrow">ACTIVE CAMPAIGN</p><strong>{activeCampaign.name}</strong><button className="nav-item library-link" onClick={goToLibrary}>← All Campaigns</button></section>}
           {groups.map(group => <section key={group.name} className="nav-group">
-            <h2>{group.name}</h2>
+            <h2><button type="button" className="nav-group-toggle" aria-expanded={!collapsedGroups.includes(group.name)} aria-controls={`nav-group-${group.name}`} onClick={() => toggleGroup(group.name)}><span>{group.name}</span><span className="nav-chevron" aria-hidden="true">{collapsedGroups.includes(group.name) ? '▸' : '▾'}</span></button></h2>
+            <div id={`nav-group-${group.name}`} hidden={collapsedGroups.includes(group.name)}>
             {(group.name === 'Campaign' ? activeCampaign ? group.pages.filter(item => item !== 'Campaigns') : ['Campaigns'] : group.pages).map(item => <button type="button" key={item} className={page === item ? 'nav-item active' : 'nav-item'} aria-current={page === item ? 'page' : undefined} onClick={() => item === 'Campaigns' ? goToLibrary() : setPage(item)}>{item}</button>)}
             {group.name === 'Campaign' && activeCampaign && <button className="nav-item" onClick={() => setEditor({ campaign: activeCampaign })}>Campaign Settings</button>}
+            </div>
           </section>)}
         </nav>
         <div className="sidebar-footer">{info ? `v${info.version}` : 'Version unavailable'} <span>Local desktop</span></div>
@@ -105,11 +150,12 @@ export default function App(): React.JSX.Element {
       <div className="workspace">
         <header className="topbar"><span className="workspace-crumb">{activeCampaign ? activeCampaign.name : 'JDCM'} / {page}</span><button className="outline" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</button></header>
         <main>
+          {backupBusy && page !== 'Backup & Restore' && <p role="status" className="notice">Backup in progress. Campaign changes are temporarily disabled.</p>}
           {purgeNotice && <p role="status" className="notice">{purgeNotice} <button className="outline" onClick={() => setPurgeNotice('')}>Dismiss</button></p>}
           {error && <p role="alert" className="notice">Application information could not be retrieved from the desktop process.</p>}
           {page === 'Campaigns' ? <CampaignLibrary campaigns={campaigns} error={campaignError} activeId={activeId} onRetry={() => setReload(value => value + 1)} onCreate={() => setEditor({})} onEdit={campaign => setEditor({ campaign })} onOpen={openCampaign} onAction={(campaign, action) => setPendingAction({ campaign, action })} /> : page === 'Dashboard' && activeCampaign ? <CampaignDashboard key={activeCampaign.id} campaign={activeCampaign} onEdit={() => setEditor({ campaign: activeCampaign })} onLibrary={goToLibrary} onAction={action => setPendingAction({ campaign: activeCampaign, action })} /> : page === 'Dashboard' ? <>
             {campaignError ? <div className="notice" role="alert">{campaignError} <button className="outline" onClick={() => setReload(value => value + 1)}>Retry</button> <button className="outline" onClick={goToLibrary}>All Campaigns</button></div> : campaigns === null ? <p role="status">Opening campaign…</p> : <section className="panel"><h2>Choose a campaign</h2><p>Open a campaign to enter its workspace.</p><button className="primary" onClick={goToLibrary}>All Campaigns</button></section>}
-          </> : page === 'Settings' ? <><h1>Settings</h1><section className="panel"><h2>Appearance</h2><p>Choose your preferred application theme.</p><div className="controls"><button className={theme === 'dark' ? 'primary' : 'outline'} aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button><button className={theme === 'light' ? 'primary' : 'outline'} aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>Light</button></div></section><section className="panel"><h2>Local storage</h2>{storage ? <dl className="details" style={{ overflowWrap: 'anywhere' }}><dt>Database status</dt><dd>{storage.status}</dd><dt>SQLite version</dt><dd>{storage.sqliteVersion}</dd><dt>Schema version</dt><dd>{storage.schemaVersion}</dd><dt>Installation ID</dt><dd>{storage.installationId}</dd><dt>Data directory</dt><dd>{storage.dataDirectory}</dd><dt>Database file</dt><dd>{storage.databasePath}</dd></dl> : <p role="status">{storageError ? 'Storage information unavailable.' : 'Loading storage information…'}</p>}<p className="muted">Campaign records are stored locally. Full backup tools are planned for a later milestone.</p></section></> : page === 'About'  ? <><h1>About JDCM</h1><section className="panel"><h2>JD's Campaign Manager</h2><p>Free and open-source campaign management software in development.</p>{info ? <Versions info={info} /> : <p>{error ? 'Desktop bridge unavailable.' : 'Loading application information…'}</p>}</section></> : <><p className="eyebrow">PLANNED MODULE</p><h1>{page}</h1><section className="panel"><h2>Not implemented yet</h2><p>This workspace is reserved for a future development milestone. No records can be created or modified here yet.</p><button className="outline" onClick={() => activeCampaign ? setPage('Dashboard') : goToLibrary()}>{activeCampaign ? 'Return to dashboard' : 'All Campaigns'}</button></section></>}
+          </> : page === 'Backup & Restore' ? <BackupPage busy={backupBusy} result={backupResult} error={backupError} onCreate={() => void exportBackup()} inspectionBusy={inspectionBusy} inspection={inspection} inspectionError={inspectionError} onInspect={() => void inspectSelectedBackup()} /> : page === 'Settings' ? <><h1>Settings</h1><section className="panel"><h2>Appearance</h2><p>Choose your preferred application theme.</p><div className="controls"><button className={theme === 'dark' ? 'primary' : 'outline'} aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button><button className={theme === 'light' ? 'primary' : 'outline'} aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>Light</button></div></section><section className="panel"><h2>Local storage</h2>{storage ? <dl className="details" style={{ overflowWrap: 'anywhere' }}><dt>Database status</dt><dd>{storage.status}</dd><dt>SQLite version</dt><dd>{storage.sqliteVersion}</dd><dt>Schema version</dt><dd>{storage.schemaVersion}</dd><dt>Installation ID</dt><dd>{storage.installationId}</dd><dt>Data directory</dt><dd>{storage.dataDirectory}</dd><dt>Database file</dt><dd>{storage.databasePath}</dd></dl> : <p role="status">{storageError ? 'Storage information unavailable.' : 'Loading storage information…'}</p>}<p className="muted">Campaign records are stored locally. Create a portable backup using Backup & Restore. Restoration is under development.</p></section></> : page === 'About'  ? <><h1>About JDCM</h1><section className="panel"><h2>JD's Campaign Manager</h2><p>Free and open-source campaign management software in development.</p>{info ? <Versions info={info} /> : <p>{error ? 'Desktop bridge unavailable.' : 'Loading application information…'}</p>}</section></> : <><p className="eyebrow">PLANNED MODULE</p><h1>{page}</h1><section className="panel"><h2>Not implemented yet</h2><p>This workspace is reserved for a future development milestone. No records can be created or modified here yet.</p><button className="outline" onClick={() => activeCampaign ? setPage('Dashboard') : goToLibrary()}>{activeCampaign ? 'Return to dashboard' : 'All Campaigns'}</button></section></>}
           {pendingAction && <CampaignActionDialog campaign={pendingAction.campaign} action={pendingAction.action} onCancel={() => setPendingAction(null)} onPurged={result => {
             setCampaigns(previous => previous?.filter(item => item.id !== result.id) ?? [])
             if (activeId === result.id) goToLibrary()
