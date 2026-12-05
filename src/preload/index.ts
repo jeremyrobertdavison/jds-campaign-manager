@@ -1,12 +1,19 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { CampaignSettingsInput, BannerChange, CampaignAction, CampaignStatus } from '../shared/campaign'
 
-import type { BackupPreferences } from '../shared/backup'
+import type { BackupPreferences, BackupSettings } from '../shared/backup'
 
 contextBridge.exposeInMainWorld('jdcm', {
-  previewRestore: () => ipcRenderer.invoke('jdcm:preview-restore'),
+  previewRestore: (historyId?: string) => ipcRenderer.invoke('jdcm:preview-restore', historyId),
+  backupPreferences: (prefs: BackupPreferences) => ipcRenderer.invoke('jdcm:backup-preferences', prefs),
+  backupManagement: () => ipcRenderer.invoke('jdcm:backup-management'),
+  saveBackupSettings: (settings: BackupSettings) => ipcRenderer.invoke('jdcm:save-backup-settings', settings),
+  chooseBackupDirectory: () => ipcRenderer.invoke('jdcm:choose-backup-directory'),
+  backupNow: (prefs: BackupPreferences) => ipcRenderer.invoke('jdcm:backup-now', prefs),
+  deleteManagedBackup: (id: string) => ipcRenderer.invoke('jdcm:delete-managed-backup', id),
+  showManagedBackup: (id: string) => ipcRenderer.invoke('jdcm:show-managed-backup', id),
   restoreBackup: (token: string, preferences: BackupPreferences, restorePrefs: boolean) => ipcRenderer.invoke('jdcm:restore-backup', token, preferences, restorePrefs),
-  inspectBackup: () => ipcRenderer.invoke('jdcm:inspect-backup'),
+  inspectBackup: (historyId?: string) => ipcRenderer.invoke('jdcm:inspect-backup', historyId),
   createBackup: (preferences: BackupPreferences) => ipcRenderer.invoke('jdcm:create-backup', preferences),
   getAppInfo: () => ipcRenderer.invoke('jdcm:get-app-info'),
   getStorageInfo: () => ipcRenderer.invoke('jdcm:get-storage-info'),

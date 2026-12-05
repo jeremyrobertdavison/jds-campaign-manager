@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { hash, canonical, validateInput, listCampaigns } from '../storage/campaigns'
 import { createBackup } from './createBackup'
 import { withInspectedBackup } from './inspectBackup'
-import type { BackupPreferences, RestorePreview, RestoreResult, RestoreDisposition } from '../../shared/backup'
+import type { BackupPreferences, BackupResult, RestorePreview, RestoreResult, RestoreDisposition } from '../../shared/backup'
 
 type Row = Record<string, SQLOutputValue>
 const catalog = '00000000-0000-4000-8000-000000000001'
@@ -120,11 +120,12 @@ async function ensureBlob(root: string, stage: string, row: Row, published: stri
   if (createHash('sha256').update(bytes).digest('hex')!==hash || detectBannerType(bytes)!==row.media_type) throw new Error('Local artwork failed SHA-256 or media type verification.')
 }
 // Caller holds the exclusive write gate throughout preview revalidation, safety backup and merge.
-export function restoreBackup(db: DatabaseSync, root: string, path: string, token: string, version: string, preferences: BackupPreferences, restorePreferences: boolean): Promise<RestoreResult> {
+export function restoreBackup(db: DatabaseSync, root: string, path: string, token: string, version: string, preferences: BackupPreferences, restorePreferences: boolean, onSafetyBackup?: (result: BackupResult) => void): Promise<RestoreResult> {
   return withInspectedBackup(root,path,async (inspection,source,stage,fingerprint)=>{
     const preview = plan(db,source,inspection,fingerprint)
     if (preview.token!==token) throw new Error('Backup or local campaigns changed. Preview the restoration again.')
     const safetyBackup = await createBackup(db,root,join(root,'backups',`JDCM-Pre-Restore-${randomUUID()}.jdcbak`),version,preferences)
+    onSafetyBackup?.(safetyBackup)
     const published: string[] = []
     let committed = false
     try {

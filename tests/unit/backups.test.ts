@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { crc32 } from 'node:zlib'
 import { it } from 'vitest'
@@ -273,3 +273,74 @@ it('rolls back all database changes and newly published blobs on a forced insert
   const safety=readdirSync(join(br,'backups')).find(f=>f.startsWith('JDCM-Pre-Restore'))!; assert.equal((await inspectBackup(br,join(br,'backups',safety))).campaigns.length,0)
   b.exec('DROP TRIGGER temp.test_fail'); assert.equal((await merge(b,br,file)).library.length,1)
 }))
+
+import { BackupManager, dueBackups, dayKey, weekKey, parseSettings } from '../../src/main/backup/backupManager'
+
+it('backup settings default to daily and three, and reject counts outside 1–10', async () => {
+  await fixture(async (_db,root)=>{
+    const m=new BackupManager(root)
+    assert.equal(m.settings.retention,3); assert.equal(m.settings.daily,true)
+    assert.equal(m.settings.weekly,false); assert.equal(m.settings.onExit,false)
+    for(const n of [0,11,2.5]) assert.throws(()=>parseSettings({...m.settings,retention:n}))
+    for(const n of [1,2,10]) assert.equal(parseSettings({...m.settings,retention:n}).retention,n)
+  })
+})
+it('daily and weekly are independent local calendar periods, including missed periods', async () => {
+  await fixture(async (_db,root)=>{
+    const m=new BackupManager(root), settings={...m.settings,daily:true,weekly:true,onExit:true}
+    const sun=new Date(2026,11,6,23,59), mon=new Date(2026,11,7,0,1), tue=new Date(2026,11,8,0,1)
+    assert.deepEqual(dueBackups(settings,{daily:'',weekly:''},sun),['daily','weekly'])
+    assert.deepEqual(dueBackups(settings,{daily:dayKey(sun),weekly:weekKey(sun)},sun),[])
+    assert.deepEqual(dueBackups(settings,{daily:dayKey(sun),weekly:weekKey(sun)},mon),['daily','weekly'])
+    assert.deepEqual(dueBackups(settings,{daily:dayKey(mon),weekly:weekKey(mon)},tue),['daily'])
+    assert.deepEqual(dueBackups({...settings,daily:false,weekly:false},{daily:'',weekly:''},mon),[])
+    assert.deepEqual(dueBackups(settings,{daily:'2020-01-01',weekly:'2020-01-01'},mon),['daily','weekly'])
+  })
+})
+it('persists all independent settings and period completion across manager restarts', async () => {
+  await fixture(async (db,root,output)=>{
+    const m=new BackupManager(root), now=new Date(2026,11,7,10)
+    m.saveSettings({...m.settings,weekly:true,onExit:true,retention:2,directory:dirname(output)})
+    await m.create(db,'0.2.0',prefs,'daily',now)
+    const reopened=new BackupManager(root)
+    assert.equal(reopened.settings.retention,2); assert.equal(reopened.settings.weekly,true); assert.equal(reopened.settings.onExit,true)
+    assert.deepEqual(reopened.due(now),['weekly']); assert.equal(reopened.status(false).history.length,1)
+  })
+})
+it('combined automatic retention preserves manual and safety backups and retains newest files', async () => {
+  await fixture(async (db,root)=>{
+    const m=new BackupManager(root);m.saveSettings({...m.settings,retention:2,weekly:true,onExit:true})
+    const manual=await m.create(db,'0.2.0',prefs,'manual')
+    const safety=await createBackup(db,root,join(root,'backups','Safety.jdcbak'),'0.2.0',prefs);m.record(safety,'safety')
+    const daily=await m.create(db,'0.2.0',prefs,'daily')
+    const weekly=await m.create(db,'0.2.0',prefs,'weekly')
+    const exit=await m.create(db,'0.2.0',prefs,'exit')
+    assert.equal(existsSync(daily.path),false)
+    for(const b of [manual,safety,weekly,exit]) assert.equal(existsSync(b.path),true)
+    assert.equal(m.status(false).history.length,4)
+  })
+})
+it('failed automatic backup preserves previous files and does not advance period completion', async () => {
+  await fixture(async (db,root,output)=>{
+    const m=new BackupManager(root);m.saveSettings({...m.settings,retention:1})
+    const old=await m.create(db,'0.2.0',prefs,'daily',new Date(2026,11,6))
+    const external=join(dirname(output),'external');mkdirSync(external);m.saveSettings({...m.settings,directory:external});rmSync(external,{recursive:true})
+    await assert.rejects(m.create(db,'0.2.0',prefs,'daily',new Date(2026,11,7)))
+    assert.equal(existsSync(old.path),true);assert.deepEqual(m.due(new Date(2026,11,7)),['daily'])
+  })
+})
+it('managed deletion refuses replaced content and supports explicit deletion of the original', async () => {
+  await fixture(async (db,root)=>{
+    const m=new BackupManager(root), b=await m.create(db,'0.2.0',prefs,'manual')
+    const original=readFileSync(b.path), changed=Buffer.from(original);changed[0]^=1;writeFileSync(b.path,changed)
+    await assert.rejects(m.remove(b.archiveId),/changed/);assert.equal(existsSync(b.path),true)
+    writeFileSync(b.path,original);await m.remove(b.archiveId);assert.equal(existsSync(b.path),false);assert.equal(m.status(false).history.length,0)
+  })
+})
+it('history identifies externally missing files without deleting other files', async () => {
+  await fixture(async (db,root)=>{
+    const m=new BackupManager(root), b=await m.create(db,'0.2.0',prefs,'manual');rmSync(b.path)
+    assert.equal(new BackupManager(root).status(false).history[0].available,false)
+    await m.remove(b.archiveId);assert.equal(m.status(false).history.length,0)
+  })
+})

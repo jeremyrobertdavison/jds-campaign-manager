@@ -43,3 +43,25 @@ export interface RestoreResult {
   preferences: BackupPreferences | null
   library: import('./campaign').CampaignSummary[]
 }
+
+export type BackupKind = 'manual' | 'safety' | 'daily' | 'weekly' | 'exit'
+export interface BackupSettings {
+  daily: boolean
+  weekly: boolean
+  onExit: boolean
+  retention: number
+  directory: string
+}
+export interface ManagedBackup extends BackupResult {
+  kind: BackupKind
+  available: boolean
+}
+export interface BackupManagementStatus {
+  settings: BackupSettings
+  defaultDirectory: string
+  history: ManagedBackup[]
+  busy: boolean
+  error: string
+  dailyComplete: boolean
+  weeklyComplete: boolean
+}

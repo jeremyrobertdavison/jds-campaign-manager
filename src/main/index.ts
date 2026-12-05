@@ -1,11 +1,12 @@
-import { app, BrowserWindow, ipcMain, session, dialog } from 'electron'
+import { app, BrowserWindow, ipcMain, session, dialog, shell } from 'electron'
 import { join } from 'node:path'
 import type { IpcMainInvokeEvent } from 'electron'
 import { openStorage } from './storage/database'
 import { createBackup, parseBackupPreferences } from './backup/createBackup'
+import { BackupManager } from './backup/backupManager'
 import { inspectBackup } from './backup/inspectBackup'
 import { previewRestore, restoreBackup } from './backup/restoreBackup'
-import type { RestorePreview } from '../shared/backup'
+import type { RestorePreview, BackupPreferences, BackupKind, BackupResult } from '../shared/backup'
 import { chooseBanner, prepareBanner, settingsInput } from './bannerPicker'
 import { loadCampaignBanner } from './storage/bannerAssets'
 import { createCampaign, listCampaigns, updateCampaign, listCampaignActivity, changeCampaignStatus, purgeCampaign } from './storage/campaigns'
@@ -40,7 +41,10 @@ function createWindow(): void {
     }
   })
 
-  window.on('close', (event) => { if (backupInProgress || inspectionInProgress) event.preventDefault() })
+  window.on('close', (event) => {
+    if (backupInProgress || inspectionInProgress) { event.preventDefault(); return }
+    if (manager?.settings.onExit && !exitFinished) { event.preventDefault(); app.quit() }
+  })
   window.once('ready-to-show', () => window.show())
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event) => event.preventDefault())
@@ -56,6 +60,32 @@ function createWindow(): void {
 let storage: Awaited<ReturnType<typeof openStorage>> | undefined
 let backupInProgress = false
 let inspectionInProgress = false
+let manager: BackupManager | undefined
+let managerError = ''
+let preferences: BackupPreferences | undefined
+let scheduleTimer: ReturnType<typeof setInterval> | undefined
+let exitFinished = false
+let retryAfter = 0
+function requireManager(): BackupManager {
+  if (!manager) throw new Error(managerError || 'Backup management unavailable.')
+  return manager
+}
+function requireIdle(): void {
+  if (backupInProgress || inspectionInProgress) throw new Error('A backup operation is already in progress.')
+}
+function recordBackup(result: BackupResult, kind: BackupKind): void {
+  try { manager?.record(result, kind) } catch (error) { if (manager) manager.error = `Backup saved, but history could not be recorded: ${String(error)}` }
+}
+async function scheduledBackups(): Promise<void> {
+  if (!manager || !storage || !preferences || backupInProgress || inspectionInProgress || exitFinished || Date.now()<retryAfter) return
+  const now = new Date(), due = manager.due(now)
+  if (!due.length) return
+  backupInProgress = true
+  try {
+    for (const kind of due) await manager.create(storage.db, app.getVersion(), preferences, kind, now)
+  } catch (error) { manager.error = `Automatic backup failed: ${String(error)}`; retryAfter = Date.now()+5*60*1000 }
+  finally { backupInProgress = false }
+}
 let selectedRestore: RestorePreview | null = null
 function requireWritableStorage(): void {
   if (backupInProgress) throw new Error('A backup or restoration is in progress. Try again when it completes.')
@@ -80,6 +110,7 @@ app.on('second-instance', () => {
 })
 void app.whenReady().then(async () => {
   storage = await openStorage(dataRoot)
+  try { manager = new BackupManager(dataRoot) } catch (error) { managerError = String(error) }
   electronApp.setAppUserModelId('com.jdavison.jdcm')
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
   session.defaultSession.setPermissionCheckHandler(() => false)
@@ -116,11 +147,12 @@ void app.whenReady().then(async () => {
       })
       if (result.canceled || !result.filePath) return null
       const target = /\.jdcbak$/i.test(result.filePath) ? result.filePath : `${result.filePath}.jdcbak`
-      return await createBackup(storage.db, dataRoot, target, app.getVersion(), preferences)
+      const backup = await createBackup(storage.db, dataRoot, target, app.getVersion(), preferences)
+      recordBackup(backup, 'manual'); return backup
     } finally { backupInProgress = false }
   })
 
-  ipcMain.handle('jdcm:inspect-backup', async (event) => {
+  ipcMain.handle('jdcm:inspect-backup', async (event, historyId?: unknown) => {
     validateSender(event)
     if (!storage) throw new Error('Storage unavailable')
     if (backupInProgress || inspectionInProgress) throw new Error('A backup operation is already in progress.')
@@ -128,13 +160,18 @@ void app.whenReady().then(async () => {
     if (!window) throw new Error('Window unavailable')
     inspectionInProgress = true
     try {
+      if (historyId !== undefined) {
+        const entry=requireManager().get(historyId), inspected=await inspectBackup(dataRoot,entry.path)
+        if (inspected.archiveId!==entry.archiveId || inspected.byteCount!==entry.byteCount) throw new Error('The history file was replaced. Select it explicitly if you trust the replacement.')
+        return inspected
+      }
       const result = await dialog.showOpenDialog(window, { title: 'Inspect JDCM backup', defaultPath: join(dataRoot, 'backups'), properties: ['openFile'], filters: [{ name: 'JDCM backup', extensions: ['jdcbak'] }] })
       if (result.canceled || !result.filePaths[0]) return null
       return await inspectBackup(dataRoot, result.filePaths[0])
     } finally { inspectionInProgress = false }
   })
 
-  ipcMain.handle('jdcm:preview-restore', async (event) => {
+  ipcMain.handle('jdcm:preview-restore', async (event, historyId?: unknown) => {
     validateSender(event)
     if (!storage) throw new Error('Storage unavailable')
     if (backupInProgress || inspectionInProgress) throw new Error('A backup operation is already in progress.')
@@ -143,6 +180,11 @@ void app.whenReady().then(async () => {
     selectedRestore = null
     inspectionInProgress = true
     try {
+      if (historyId !== undefined) {
+        const entry=requireManager().get(historyId), preview=await previewRestore(storage.db,dataRoot,entry.path)
+        if (preview.inspection.archiveId!==entry.archiveId || preview.inspection.byteCount!==entry.byteCount) throw new Error('The history file was replaced. Select it explicitly if you trust the replacement.')
+        selectedRestore=preview; return preview
+      }
       const result = await dialog.showOpenDialog(window, { title: 'Choose JDCM backup to restore', defaultPath: join(dataRoot, 'backups'), properties: ['openFile'], filters: [{ name: 'JDCM backup', extensions: ['jdcbak'] }] })
       if (result.canceled || !result.filePaths[0]) return null
       selectedRestore = await previewRestore(storage.db, dataRoot, result.filePaths[0])
@@ -159,9 +201,41 @@ void app.whenReady().then(async () => {
     const selected = selectedRestore
     selectedRestore = null
     backupInProgress = true
-    try { return await restoreBackup(storage.db, dataRoot, selected.inspection.path, selected.token, app.getVersion(), preferences, restorePrefs) }
+    try { return await restoreBackup(storage.db, dataRoot, selected.inspection.path, selected.token, app.getVersion(), preferences, restorePrefs, result => recordBackup(result, 'safety')) }
     finally { backupInProgress = false }
   })
+
+  ipcMain.handle('jdcm:backup-preferences', (event, raw: unknown) => {
+    validateSender(event); preferences = parseBackupPreferences(raw)
+  })
+  ipcMain.handle('jdcm:backup-management', event => { validateSender(event); return requireManager().status(backupInProgress || inspectionInProgress) })
+  ipcMain.handle('jdcm:save-backup-settings', (event, raw: unknown) => {
+    validateSender(event); requireIdle(); const m=requireManager(); m.saveSettings(raw); retryAfter=0; return m.status(false)
+  })
+  ipcMain.handle('jdcm:choose-backup-directory', async event => {
+    validateSender(event); requireIdle(); const window=BrowserWindow.fromWebContents(event.sender)
+    if (!window) throw new Error('Window unavailable')
+    inspectionInProgress=true
+    try { const result=await dialog.showOpenDialog(window,{title:'Choose backup directory',defaultPath:requireManager().settings.directory,properties:['openDirectory','createDirectory']}); return result.canceled?null:result.filePaths[0]??null }
+    finally { inspectionInProgress=false }
+  })
+  ipcMain.handle('jdcm:backup-now', async (event, raw: unknown) => {
+    validateSender(event); requireIdle(); if (!storage) throw new Error('Storage unavailable')
+    const m=requireManager(), prefs=parseBackupPreferences(raw); backupInProgress=true
+    try { return await m.create(storage.db,app.getVersion(),prefs,'manual') }
+    finally { backupInProgress=false }
+  })
+  ipcMain.handle('jdcm:delete-managed-backup', async (event,id:unknown) => {
+    validateSender(event); requireIdle(); const m=requireManager(), entry=m.get(id), window=BrowserWindow.fromWebContents(event.sender)
+    if (!window) throw new Error('Window unavailable')
+    inspectionInProgress=true
+    try {
+      const answer=await dialog.showMessageBox(window,{type:'warning',title:'Delete backup?',message:'Permanently remove this backup file?',detail:entry.path,buttons:['Cancel','Delete Backup'],defaultId:0,cancelId:0,noLink:true})
+      if (answer.response===1) await m.remove(id)
+      return m.status(false)
+    } finally { inspectionInProgress=false }
+  })
+  ipcMain.handle('jdcm:show-managed-backup', (event,id:unknown) => { validateSender(event); const m=requireManager(); shell.showItemInFolder(m.get(id).path) })
 
   ipcMain.handle('jdcm:list-campaigns', (event) => {
     validateSender(event)
@@ -210,6 +284,7 @@ void app.whenReady().then(async () => {
   })
 
   createWindow()
+  scheduleTimer=setInterval(() => void scheduledBackups(), 15_000)
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
@@ -219,6 +294,16 @@ void app.whenReady().then(async () => {
 })
 app.on('before-quit', (event) => {
   if (backupInProgress || inspectionInProgress) { event.preventDefault(); return }
+  if (manager?.settings.onExit && storage && !exitFinished) {
+    event.preventDefault(); backupInProgress=true; exitFinished=true
+    const m=manager, db=storage.db
+    const prefs: BackupPreferences=preferences??{theme:'dark',activeCampaignId:null}
+    void m.create(db,app.getVersion(),prefs,'exit').catch(error=>{
+      dialog.showErrorBox('Exit backup failed', `${String(error)}\nExisting successful backups have not been rotated by this failed backup.`)
+    }).finally(()=>{ backupInProgress=false; app.quit() })
+    return
+  }
+  if (scheduleTimer) clearInterval(scheduleTimer)
   if (storage) { storage.db.close(); storage = undefined }
 })
 app.on('window-all-closed', () => app.quit())

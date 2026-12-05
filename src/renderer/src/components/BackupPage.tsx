@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import BackupManagement from './BackupManagement'
 import { useState } from 'react'
-import type { BackupResult, BackupInspection, RestorePreview, RestoreResult, RestoreDisposition } from '../../../shared/backup'
+import type { BackupResult, BackupInspection, RestorePreview, RestoreResult, RestoreDisposition, BackupManagementStatus } from '../../../shared/backup'
 
-interface Props { busy: boolean; result: BackupResult | null; error: string; onCreate: () => void; inspectionBusy: boolean; inspection: BackupInspection | null; inspectionError: string; onInspect: () => void; restoreBusy: boolean; restorePreview: RestorePreview | null; restoreResult: RestoreResult | null; restoreError: string; onChooseRestore: () => void; onRestore: (prefs: boolean) => void; onCancelRestore: () => void }
-export default function BackupPage({ busy, result, error, onCreate, inspectionBusy, inspection, inspectionError, onInspect, restoreBusy, restorePreview, restoreResult, restoreError, onChooseRestore, onRestore, onCancelRestore }: Props): React.JSX.Element {
+interface Props { management: BackupManagementStatus | null; managementError: string; onManagement: (status: BackupManagementStatus) => void; onBackupNow: () => void; busy: boolean; result: BackupResult | null; error: string; onCreate: () => void; inspectionBusy: boolean; inspection: BackupInspection | null; inspectionError: string; onInspect: (id?: string) => void; restoreBusy: boolean; restorePreview: RestorePreview | null; restoreResult: RestoreResult | null; restoreError: string; onChooseRestore: (id?: string) => void; onRestore: (prefs: boolean) => void; onCancelRestore: () => void }
+export default function BackupPage({ management, managementError, onManagement, onBackupNow, busy, result, error, onCreate, inspectionBusy, inspection, inspectionError, onInspect, restoreBusy, restorePreview, restoreResult, restoreError, onChooseRestore, onRestore, onCancelRestore }: Props): React.JSX.Element {
   const [restorePrefs, setRestorePrefs] = useState(false)
   const labels: Record<RestoreDisposition,string> = {import:'Import',update:'Update',unchanged:'Unchanged','keep-local':'Keep local',conflict:'Conflict — keep local'}
-  const disabled = busy || inspectionBusy || restoreBusy
+  const disabled = busy || inspectionBusy || restoreBusy || !!management?.busy
   return <>
     <p className="eyebrow">LOCAL DATA PROTECTION</p>
     <h1>Backup &amp; Restore</h1>
     <p className="subtitle">Protect your campaigns, artwork and revision history.</p>
+    <BackupManagement status={management} error={managementError} disabled={disabled} onStatus={onManagement} onBackupNow={onBackupNow} onInspect={id=>{onInspect(id);document.getElementById('inspect-backup-panel')?.scrollIntoView()}} onRestore={id=>{setRestorePrefs(false);onChooseRestore(id);document.getElementById('restore-backup-panel')?.scrollIntoView()}} />
     <section className="panel">
       <h2>Create a complete backup</h2>
       <p>Export a consistent SQLite snapshot, all registered artwork (including historical banners), and portable preferences into a single .jdcbak file. Active, archived and trashed campaigns are included.</p>
@@ -33,10 +35,10 @@ export default function BackupPage({ busy, result, error, onCreate, inspectionBu
       </dl>
       <p className="muted">The source snapshot and managed artwork were checked during creation. Use Inspect Backup to verify the completed archive independently.</p>
     </section>}
-    <section className="panel">
+    <section className="panel" id="inspect-backup-panel">
       <h2>Inspect a backup</h2>
       <p>Choose an existing .jdcbak file to verify its checksums, database integrity, schema compatibility and contents. Inspection does not change your current campaigns.</p>
-      <button className="primary" disabled={disabled} onClick={onInspect}>{inspectionBusy ? 'Inspecting backup…' : 'Inspect Backup'}</button>
+      <button className="primary" disabled={disabled} onClick={()=>onInspect()}>{inspectionBusy ? 'Inspecting backup…' : 'Inspect Backup'}</button>
       {inspectionBusy && <p role="status">Validating archive and database. Please keep the application open.</p>}
       {inspectionError && <p role="alert" className="notice" style={{ overflowWrap: 'anywhere' }}>Inspection failed: {inspectionError}</p>}
       {inspection && <div aria-live="polite">
@@ -54,7 +56,7 @@ export default function BackupPage({ busy, result, error, onCreate, inspectionBu
         <p className="muted">Checksums detect corruption, not authenticity. Only inspect backups from trusted sources. No data has been restored.</p>
       </div>}
     </section>
-    <section className="panel">
+    <section className="panel" id="restore-backup-panel">
       <h2>Restore a backup</h2><p>Merge campaigns and artwork from a trusted .jdcbak backup. Unrelated local campaigns are preserved.</p>
       <button className="primary" disabled={disabled} onClick={() => { setRestorePrefs(false); onChooseRestore() }}>Choose Backup to Restore</button>
       {restoreBusy && <p role="status">Validating backup or restoring data. Please keep JDCM open.</p>}

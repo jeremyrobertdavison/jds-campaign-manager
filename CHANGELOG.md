@@ -1,34 +1,26 @@
 # Changelog
 
-Significant changes to JD's Campaign Manager are recorded here. Application versions are independent of database and archive-format versions.
-
-## [Unreleased]
-
-## [0.0.1] — Release candidate (publication date pending)
-
-### Added
-- Electron, React and TypeScript desktop foundation.
-- Dashboard, navigation, placeholder module pages, Settings and About.
-- Persistent light/dark theme preferences.
-- Local SQLite storage with installation UUID, numbered migrations and migration checksums.
-- Verified pre-migration snapshots, transaction rollback and protection against unknown/newer schemas.
-- Single-instance behavior and separate development/production storage directories.
-- Restricted preload IPC bridge, context isolation, sandboxing, navigation restrictions and CSP.
-- SQLite compatibility tests, storage regression tests and Vitest unit tests.
-- Windows GitHub Actions continuous integration and preliminary standalone NSIS installer.
-- Approved charcoal-and-gold book/d20 branding assets.
-
-### Validation before final branding
-- Maintainer reported 15 UI acceptance tests, 9 SQLite compatibility tests, 9 storage tests, 5 Vitest tests and 25 installed-application checks passed.
-- GitHub Actions run 47410009521 completed successfully.
-- Maintainer verified database preservation after uninstall/reinstall of the preliminary installer.
-
-### Known limitations
-- Campaign creation, SRD compendiums, Foundry integration, content packages and full backup/restore are not implemented.
-- Existing migration snapshots are not a full user-facing backup system.
-- Final branded installer, clean-machine testing, third-party notices and release checksum remain release gates.
-- A real version-to-version upgrade test is deferred until a subsequent version exists.
-- Code signing is not configured; Windows may warn about an unsigned publisher.
-
-[Unreleased]: https://github.com/jeremyrobertdavison/jds-campaign-manager/compare/v0.0.1...HEAD
-[0.0.1]: https://github.com/jeremyrobertdavison/jds-campaign-manager/releases/tag/v0.0.1
+[0.2.0] — Backup and Restoration (alpha)
+Added
+Portable `.jdcbak` archives containing SQLite snapshots, registered artwork, record revisions, and supported portable preferences.
+Backup inspection with ZIP, checksum, database integrity, schema, asset, and inventory validation.
+Restoration preview and additive, ancestry-aware campaign merging; duplicate prevention and preservation of unrelated local campaigns.
+Mandatory pre-restoration safety backups and optional theme/active-campaign preference restoration.
+Preservation of divergent revision histories with persistent conflict indicators; recovery of permanently deleted campaigns from existing backups.
+Independent Daily, Weekly, and On Exit automatic backup options, configurable destination, and combined retention of 1–10 automatic backups (default 3).
+Persistent backup history, Backup Now, inspect/restore from history, Show in folder, confirmed deletion, and missing-file/failure reporting.
+Collapsible navigation headings with persistent local preferences.
+29 backup unit tests.
+Changed
+Automatic rotation excludes manual and safety backups and only runs after successful verified automatic backup creation.
+Corrected Stage 1 backup asset array typing.
+Database schema remains version 3; no new NPM dependencies.
+Validation
+58/58 manual acceptance tests across the v0.2.0 stages and navigation enhancement.
+79/79 automated regression tests, with both TypeScript checks passing.
+Known limitations
+Backups are unencrypted ZIP32 archives under 4 GiB and require a destination supporting hard links.
+Restore supports current schema 3 campaign records; interactive conflict resolution is not yet available.
+Scheduling is application-only; on-exit backups require normal shutdown. History begins with Stage 4.
+Individual campaign archives (`.jdccmp`) and shareable content packages (`.jdcpak`) are planned for v0.3.0.
+Public binary distribution and build-tool reviews remain deferred.
