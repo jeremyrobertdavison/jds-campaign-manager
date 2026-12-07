@@ -9,6 +9,8 @@ import { isDeepStrictEqual } from 'node:util'
 import { hash, canonical, validateInput, listCampaigns } from '../storage/campaigns'
 import { createBackup } from './createBackup'
 import { withInspectedBackup } from './inspectBackup'
+import { createCampaignCopy, type ArchiveKind } from './campaignSnapshot'
+import type { CampaignArchivePreview } from '../../shared/backup'
 import type { BackupPreferences, BackupResult, RestorePreview, RestoreResult, RestoreDisposition } from '../../shared/backup'
 
 type Row = Record<string, SQLOutputValue>
@@ -112,6 +114,19 @@ function plan(local: DatabaseSync, source: DatabaseSync, inspection: RestorePrev
 export function previewRestore(db: DatabaseSync, root: string, path: string): Promise<RestorePreview> {
   return withInspectedBackup(root,path,async (inspection,source,_stage,fingerprint)=>plan(db,source,inspection,fingerprint))
 }
+export function previewCampaignImport(db: DatabaseSync, root: string, path: string): Promise<CampaignArchivePreview> {
+  return withInspectedBackup(root,path,async (inspection,source,stage,fingerprint)=>{
+    const preview=plan(db,source,inspection,fingerprint), campaign=listCampaigns(source)[0]
+    let bannerDataUrl: string | null = null
+    if (campaign.bannerAssetId) {
+      const asset=source.prepare('SELECT b.sha256,b.media_type,b.byte_count FROM assets a JOIN asset_blobs b ON b.sha256=a.blob_sha256 WHERE a.asset_id=?').get(campaign.bannerAssetId)!
+      const bytes=readBoundedImage(join(stage,String(asset.sha256)))
+      if (bytes.length!==asset.byte_count || detectBannerType(bytes)!==asset.media_type) throw new Error('Invalid campaign banner.')
+      bannerDataUrl=`data:${asset.media_type};base64,${bytes.toString('base64')}`
+    }
+    return {...preview,campaign,bannerDataUrl}
+  },true,'jdccmp')
+}
 function insertRows(db: DatabaseSync, source: DatabaseSync, table: typeof tables[number]): void {
   const present = new Set(rows(db,table).map(r=>key(r,keys[table])))
   for (const row of rows(source,table)) {
@@ -132,35 +147,41 @@ async function ensureBlob(root: string, stage: string, row: Row, published: stri
   if (createHash('sha256').update(bytes).digest('hex')!==hash || detectBannerType(bytes)!==row.media_type) throw new Error('Local artwork failed SHA-256 or media type verification.')
 }
 // Caller holds the exclusive write gate throughout preview revalidation, safety backup and merge.
-export function restoreBackup(db: DatabaseSync, root: string, path: string, token: string, version: string, preferences: BackupPreferences, restorePreferences: boolean, onSafetyBackup?: (result: BackupResult) => void): Promise<RestoreResult> {
+export function restoreBackup(db: DatabaseSync, root: string, path: string, token: string, version: string, preferences: BackupPreferences, restorePreferences: boolean, onSafetyBackup?: (result: BackupResult) => void, kind: ArchiveKind = 'jdcbak', copyName?: string): Promise<RestoreResult> {
   return withInspectedBackup(root,path,async (inspection,source,stage,fingerprint)=>{
-    const preview = plan(db,source,inspection,fingerprint)
-    if (preview.token!==token) throw new Error('Backup or local campaigns changed. Preview the restoration again.')
-    const safetyBackup = await createBackup(db,root,join(root,'backups',`JDCM-Pre-Restore-${randomUUID()}.jdcbak`),version,preferences)
-    onSafetyBackup?.(safetyBackup)
-    const published: string[] = []
-    let committed = false
+    const original = plan(db,source,inspection,fingerprint)
+    if (original.token!==token) throw new Error('Backup or local campaigns changed. Preview the restoration again.')
+    if (copyName !== undefined && kind !== 'jdccmp') throw new Error('Copy is only available for campaign archives.')
+    const copied = copyName === undefined ? undefined : createCampaignCopy(source,db,original.campaigns[0].id,copyName)
     try {
-      for (const row of rows(source,'asset_blobs')) await ensureBlob(root,stage,row,published)
-      db.exec('BEGIN IMMEDIATE')
+      if (copied) source = copied
+      const preview = copied ? plan(db,source,inspection,fingerprint) : original
+      const safetyBackup = await createBackup(db,root,join(root,'backups',`JDCM-Pre-Restore-${randomUUID()}.jdcbak`),version,preferences)
+      onSafetyBackup?.(safetyBackup)
+      const published: string[] = []
+      let committed = false
       try {
-        for (const table of tables) insertRows(db,source,table)
-        for (const c of [...preview.campaigns,...preview.content]) if (c.disposition==='import' || c.disposition==='update') {
-          const head = source.prepare('SELECT revision_id FROM record_heads WHERE record_id=?').get(c.id)!
-          db.prepare('INSERT INTO record_heads VALUES (?,?) ON CONFLICT(record_id) DO UPDATE SET revision_id=excluded.revision_id').run(c.id,head.revision_id as string)
-          const index = source.prepare('SELECT * FROM record_index WHERE record_id=?').get(c.id)!
-          const columns=Object.keys(index)
-          db.prepare(`INSERT INTO record_index (${columns.join(',')}) VALUES (${columns.map(()=>'?').join(',')}) ON CONFLICT(record_id) DO UPDATE SET ${columns.filter(c=>c!=='record_id').map(c=>`${c}=excluded.${c}`).join(',')}`).run(...Object.values(index) as SQLInputValue[])
-        }
-        for (const row of rows(source,'asset_blobs')) db.prepare("INSERT INTO blob_presence VALUES (?,'available',?) ON CONFLICT(sha256) DO UPDATE SET status='available',verified_at=excluded.verified_at").run(row.sha256 as string,new Date().toISOString())
-        if (db.prepare('PRAGMA foreign_key_check').all().length || db.prepare('PRAGMA integrity_check').get()?.integrity_check!=='ok') throw new Error('Restored database failed integrity verification.')
-        const library = listCampaigns(db)
-        db.exec('COMMIT'); committed=true
-        const restoredPrefs = restorePreferences ? {...inspection.preferences,activeCampaignId: library.some(c=>c.id===inspection.preferences.activeCampaignId && c.status==='active') ? inspection.preferences.activeCampaignId : null} : null
-        return {campaigns:preview.campaigns,content:preview.content,safetyBackup,preferences:restoredPrefs,library}
-      } catch (e) { db.exec('ROLLBACK'); throw e }
-    } finally {
-      if (!committed) for (const file of published) await rm(file,{force:true}).catch(()=>{})
-    }
-  },true)
+        for (const row of rows(source,'asset_blobs')) await ensureBlob(root,stage,row,published)
+        db.exec('BEGIN IMMEDIATE')
+        try {
+          for (const table of tables) insertRows(db,source,table)
+          for (const c of [...preview.campaigns,...preview.content]) if (c.disposition==='import' || c.disposition==='update') {
+            const head = source.prepare('SELECT revision_id FROM record_heads WHERE record_id=?').get(c.id)!
+            db.prepare('INSERT INTO record_heads VALUES (?,?) ON CONFLICT(record_id) DO UPDATE SET revision_id=excluded.revision_id').run(c.id,head.revision_id as string)
+            const index = source.prepare('SELECT * FROM record_index WHERE record_id=?').get(c.id)!
+            const columns=Object.keys(index)
+            db.prepare(`INSERT INTO record_index (${columns.join(',')}) VALUES (${columns.map(()=>'?').join(',')}) ON CONFLICT(record_id) DO UPDATE SET ${columns.filter(c=>c!=='record_id').map(c=>`${c}=excluded.${c}`).join(',')}`).run(...Object.values(index) as SQLInputValue[])
+          }
+          for (const row of rows(source,'asset_blobs')) db.prepare("INSERT INTO blob_presence VALUES (?,'available',?) ON CONFLICT(sha256) DO UPDATE SET status='available',verified_at=excluded.verified_at").run(row.sha256 as string,new Date().toISOString())
+          if (db.prepare('PRAGMA foreign_key_check').all().length || db.prepare('PRAGMA integrity_check').get()?.integrity_check!=='ok') throw new Error('Restored database failed integrity verification.')
+          const library = listCampaigns(db)
+          db.exec('COMMIT'); committed=true
+          const restoredPrefs = restorePreferences ? {...inspection.preferences,activeCampaignId: library.some(c=>c.id===inspection.preferences.activeCampaignId && c.status==='active') ? inspection.preferences.activeCampaignId : null} : null
+          return {campaigns:preview.campaigns,content:preview.content,safetyBackup,preferences:restoredPrefs,library}
+        } catch (e) { db.exec('ROLLBACK'); throw e }
+      } finally {
+        if (!committed) for (const file of published) await rm(file,{force:true}).catch(()=>{})
+      }
+    } finally { copied?.close() }
+  },true,kind)
 }

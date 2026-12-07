@@ -68,3 +68,5 @@ export interface BackupManagementStatus {
   dailyComplete: boolean
   weeklyComplete: boolean
 }
+
+export interface CampaignArchivePreview extends RestorePreview { campaign: import('./campaign').CampaignSummary; bannerDataUrl: string | null }

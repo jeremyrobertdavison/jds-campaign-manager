@@ -6,8 +6,8 @@ import { openStorage } from './storage/database'
 import { createBackup, parseBackupPreferences } from './backup/createBackup'
 import { BackupManager } from './backup/backupManager'
 import { inspectBackup } from './backup/inspectBackup'
-import { previewRestore, restoreBackup } from './backup/restoreBackup'
-import type { RestorePreview, BackupPreferences, BackupKind, BackupResult } from '../shared/backup'
+import { previewRestore, restoreBackup, previewCampaignImport } from './backup/restoreBackup'
+import type { CampaignArchivePreview, RestorePreview, BackupPreferences, BackupKind, BackupResult } from '../shared/backup'
 import { chooseBanner, prepareBanner, settingsInput } from './bannerPicker'
 import { loadCampaignBanner } from './storage/bannerAssets'
 import { createCampaign, listCampaigns, updateCampaign, listCampaignActivity, changeCampaignStatus, purgeCampaign } from './storage/campaigns'
@@ -88,6 +88,7 @@ async function scheduledBackups(): Promise<void> {
   finally { backupInProgress = false }
 }
 let selectedRestore: RestorePreview | null = null
+let selectedCampaignArchive: CampaignArchivePreview | null = null
 function requireWritableStorage(): void {
   if (backupInProgress) throw new Error('A backup or restoration is in progress. Try again when it completes.')
 }
@@ -237,6 +238,41 @@ void app.whenReady().then(async () => {
     } finally { inspectionInProgress=false }
   })
   ipcMain.handle('jdcm:show-managed-backup', (event,id:unknown) => { validateSender(event); const m=requireManager(); shell.showItemInFolder(m.get(id).path) })
+
+  ipcMain.handle('jdcm:export-campaign', async (event, id: unknown) => {
+    validateSender(event); requireIdle()
+    if (!storage) throw new Error('Storage unavailable')
+    const campaign = listCampaigns(storage.db).find(c => c.id === id)
+    const window = BrowserWindow.fromWebContents(event.sender)
+    if (!campaign || !window) throw new Error('Campaign or window unavailable.')
+    backupInProgress = true
+    try {
+      const result = await dialog.showSaveDialog(window, {title:'Export campaign', defaultPath:join(dataRoot,'exports',`Campaign-${campaign.name.replace(/[^a-zA-Z0-9 _-]/g,'_').trim().slice(0,80) || campaign.id}.jdccmp`), filters:[{name:'JDCM campaign archive',extensions:['jdccmp']}]})
+      if (result.canceled || !result.filePath) return null
+      const path = /\.jdccmp$/i.test(result.filePath) ? result.filePath : `${result.filePath}.jdccmp`
+      return await createBackup(storage.db,dataRoot,path,app.getVersion(),null,campaign.id)
+    } finally { backupInProgress=false }
+  })
+  ipcMain.handle('jdcm:preview-campaign-import', async event => {
+    validateSender(event); requireIdle()
+    if (!storage) throw new Error('Storage unavailable')
+    const window=BrowserWindow.fromWebContents(event.sender)
+    if (!window) throw new Error('Window unavailable')
+    selectedCampaignArchive=null; inspectionInProgress=true
+    try {
+      const result=await dialog.showOpenDialog(window,{title:'Import campaign',properties:['openFile'],filters:[{name:'JDCM campaign archive',extensions:['jdccmp']}]})
+      if (result.canceled || !result.filePaths[0]) return null
+      selectedCampaignArchive=await previewCampaignImport(storage.db,dataRoot,result.filePaths[0]); return selectedCampaignArchive
+    } finally { inspectionInProgress=false }
+  })
+  ipcMain.handle('jdcm:import-campaign', async (event, token: unknown, rawPreferences: unknown, mode: unknown, name: unknown) => {
+    validateSender(event); requireIdle()
+    if (!storage || !selectedCampaignArchive || token!==selectedCampaignArchive.token || (mode!=='merge' && mode!=='copy') || (mode==='copy' && typeof name!=='string')) throw new Error('Preview the campaign archive before importing.')
+    const selected=selectedCampaignArchive, prefs=parseBackupPreferences(rawPreferences)
+    selectedCampaignArchive=null; backupInProgress=true
+    try { return await restoreBackup(storage.db,dataRoot,selected.inspection.path,selected.token,app.getVersion(),prefs,false,result=>recordBackup(result,'safety'),'jdccmp',mode==='copy' ? name as string : undefined) }
+    finally { backupInProgress=false }
+  })
 
   ipcMain.handle('jdcm:list-content', event => { validateSender(event); if (!storage) throw new Error('Storage unavailable'); return listContent(storage.db) })
   ipcMain.handle('jdcm:save-content', (event, raw: unknown, existing?: unknown) => { validateSender(event); requireWritableStorage(); if (!storage) throw new Error('Storage unavailable'); return saveContent(storage.db,raw,existing) })

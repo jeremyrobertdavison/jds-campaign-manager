@@ -6,6 +6,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { backup, DatabaseSync } from 'node:sqlite'
 import type { BackupPreferences, BackupResult } from '../../shared/backup'
 import { ZipWriter, type EntryDigest } from './zipWriter'
+import { writeCampaignSnapshot } from './campaignSnapshot'
 
 function within(parent: string, child: string): boolean {
   const path = relative(parent, child)
@@ -28,12 +29,13 @@ async function fileHash(path: string): Promise<string> {
 }
 
 // Caller must exclude all live database and artwork mutations until completion.
-export async function createBackup(db: DatabaseSync, root: string, destination: string, appVersion: string, rawPreferences: unknown): Promise<BackupResult> {
-  const preferences = parseBackupPreferences(rawPreferences)
-  if (!/\.jdcbak$/i.test(destination)) throw new Error('Choose a .jdcbak filename.')
+export async function createBackup(db: DatabaseSync, root: string, destination: string, appVersion: string, rawPreferences: unknown, campaignId?: string): Promise<BackupResult> {
+  const kind = campaignId === undefined ? 'jdcbak' : 'jdccmp'
+  const preferences = parseBackupPreferences(campaignId === undefined ? rawPreferences : {theme:'dark',activeCampaignId:null})
+  if (!destination.toLowerCase().endsWith(`.${kind}`)) throw new Error(`Choose a .${kind} filename.`)
   const rootPath = await realpath(root), parent = await realpath(dirname(resolve(destination)))
   const backupRoot = await realpath(join(rootPath, 'backups'))
-  if (within(rootPath, parent) && !within(backupRoot, parent)) throw new Error('Choose the backups folder or a location outside JDCM’s data directory.')
+  if (within(rootPath, parent) && !within(backupRoot, parent) && !(kind === 'jdccmp' && within(await realpath(join(rootPath,'exports')), parent))) throw new Error(kind === 'jdccmp' ? 'Choose the exports folder, backups folder or a location outside JDCM’s data directory.' : 'Choose the backups folder or a location outside JDCM’s data directory.')
   const target = join(parent, basename(destination))
   await absent(target)
   const archiveId = randomUUID(), createdAt = new Date().toISOString()
@@ -43,7 +45,8 @@ export async function createBackup(db: DatabaseSync, root: string, destination: 
   let ownsTemporary = false
   try {
     const snapshot = join(stage, 'jdcm.sqlite')
-    await backup(db, snapshot)
+    if (campaignId === undefined) await backup(db, snapshot)
+    else writeCampaignSnapshot(db, snapshot, campaignId)
     const copy = new DatabaseSync(snapshot, { readOnly: true, allowExtension: false })
     let metadata: { installationId: string; schemaVersion: number; records: { id: string; type: string; scopeId: string; revisionId: string | null; lifecycle: string | null }[]; revisions: number; assets: { sha256: string; size: number; mediaType: string }[] }
     try {
@@ -76,14 +79,14 @@ export async function createBackup(db: DatabaseSync, root: string, destination: 
     entries.push(await zip.addBytes('preferences.json', Buffer.from(JSON.stringify(preferences, null, 2) + '\n')))
     const campaignCount = metadata.records.filter(r => r.type === 'campaign').length
     const manifest = {
-      formatKind: 'jdcbak', formatVersion: 1, archiveId, createdAt,
+      formatKind: kind, formatVersion: 1, archiveId, createdAt,
       source: { application: 'JDCM', appVersion, installationId: metadata.installationId },
       databaseSchemaVersion: metadata.schemaVersion, rulesProfile: 'dnd-2024',
       recordSchemaCompatibility: 'See record_schema_version in database revisions',
       dependencyIndex: [], recordIndex: metadata.records, assetIndex: assets,
       counts: { campaigns: campaignCount, records: metadata.records.length, revisions: metadata.revisions, blobs: assets.length },
-      attribution: 'Original record envelopes and asset provenance are preserved in the database; no rights are granted by this backup.',
-      recovery: { database: 'database/jdcm.sqlite', preferences: 'preferences.json', assets: 'assets/blobs/', mode: 'portable-snapshot' },
+      attribution: 'Original record envelopes and asset provenance are preserved in the database; no rights are granted by this archive.',
+      recovery: { database: 'database/jdcm.sqlite', preferences: 'preferences.json', assets: 'assets/blobs/', mode: campaignId === undefined ? 'portable-snapshot' : 'campaign-snapshot' },
       entries
     }
     entries.push(await zip.addBytes('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2) + '\n')))

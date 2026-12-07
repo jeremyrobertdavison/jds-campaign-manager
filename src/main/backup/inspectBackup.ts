@@ -9,6 +9,7 @@ import { migrations } from '../storage/database'
 import { listCampaigns } from '../storage/campaigns'
 import { parseBackupPreferences } from './createBackup'
 import { ZipReader } from './zipReader'
+import { requireStandaloneCampaign, type ArchiveKind } from './campaignSnapshot'
 import type { BackupInspection } from '../../shared/backup'
 import type { EntryDigest } from './zipWriter'
 
@@ -25,14 +26,14 @@ function schema(db: DatabaseSync): unknown {
   return db.prepare('SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name').all()
 }
 // Inspection uses a private temporary database, never the live database. Checksums are not signatures.
-export async function withInspectedBackup<T>(root: string, path: string, action: (inspection: BackupInspection, copy: DatabaseSync, stage: string, fingerprint: string) => Promise<T>, stageArtwork = false): Promise<T> {
-  if (!/\.jdcbak$/i.test(path)) throw new Error('Select a .jdcbak backup file.')
+export async function withInspectedBackup<T>(root: string, path: string, action: (inspection: BackupInspection, copy: DatabaseSync, stage: string, fingerprint: string) => Promise<T>, stageArtwork = false, kind: ArchiveKind = 'jdcbak'): Promise<T> {
+  if (!path.toLowerCase().endsWith(`.${kind}`)) throw new Error(`Select a .${kind} file.`)
   const reader = await ZipReader.create(path)
   let stage: string | undefined
   try {
     const manifestData = await reader.metadata('manifest.json'), checksumData = await reader.metadata('checksums.sha256'), preferenceData = await reader.metadata('preferences.json')
     const manifest = object(JSON.parse(manifestData.bytes.toString('utf8')))
-    if (manifest.formatKind !== 'jdcbak' || manifest.formatVersion !== 1) throw new Error('Unsupported backup format version.')
+    if (manifest.formatKind !== kind || manifest.formatVersion !== 1) throw new Error('Unsupported backup format version.')
     if (manifest.databaseSchemaVersion !== migrations.length) throw new Error('Unsupported backup database schema version. Use a compatible JDCM release.')
     const source = object(manifest.source)
     if (source.application !== 'JDCM' || typeof source.appVersion !== 'string' || source.appVersion.length > 100 || typeof source.installationId !== 'string' || !uuid.test(source.installationId) || typeof manifest.archiveId !== 'string' || !uuid.test(manifest.archiveId) || typeof manifest.createdAt !== 'string' || !Number.isFinite(Date.parse(manifest.createdAt)) || manifest.rulesProfile !== 'dnd-2024') throw new Error('Invalid backup source metadata.')
@@ -95,6 +96,11 @@ export async function withInspectedBackup<T>(root: string, path: string, action:
         const campaigns = listCampaigns(copy).map(c => ({ id: c.id, name: c.name, status: c.status }))
         equal(campaigns.map(c => [c.id,c.status]).sort(), records.filter(r => r.type === 'campaign').map(r => [r.id,r.lifecycle]).sort(), 'campaign inventory')
         if (preferences.activeCampaignId && !campaigns.some(c => c.id === preferences.activeCampaignId && c.status === 'active')) throw new Error('Invalid active campaign preference in backup.')
+        if (kind === 'jdccmp') {
+          if (records.length !== 1 || campaigns.length !== 1 || preferences.activeCampaignId !== null) throw new Error('Campaign archive must contain exactly one campaign and no unrelated content.')
+          requireStandaloneCampaign(copy,campaigns[0].id)
+          if (copy.prepare('SELECT 1 FROM assets a WHERE a.derived_from_asset_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM revision_assets ra WHERE ra.asset_id=a.asset_id)').get() || copy.prepare('SELECT 1 FROM asset_blobs b WHERE NOT EXISTS (SELECT 1 FROM assets a WHERE a.blob_sha256=b.sha256)').get()) throw new Error('Campaign archive contains unrelated or unsupported artwork.')
+        }
         const revisionCount = Number(copy.prepare('SELECT count(*) AS n FROM revisions').get()?.n)
         equal(manifest.counts, { campaigns: campaigns.length, records: records.length, revisions: revisionCount, blobs: assets.length }, 'counts')
         return await action({ path, archiveId: manifest.archiveId, createdAt: manifest.createdAt, appVersion: source.appVersion, installationId: source.installationId, schemaVersion: migrations.length, byteCount: reader.byteCount, recordCount: records.length, revisionCount, blobCount: assets.length, preferences, campaigns, content: listContent(copy).map(({id,name,kind})=>({id,name,kind})) }, copy, stage, checksumData.digest.sha256)
