@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useEffect, useRef, useState } from 'react'
+import ActionModal from './ActionModal'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { BannerChange, CampaignSummary } from '../../../shared/campaign'
 import CampaignBanner from './CampaignBanner'
@@ -11,8 +12,6 @@ export default function CampaignEditor({ campaign, onSaved, onCancel }: { campai
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const lock = useRef(false)
-  const modal = useRef<HTMLDialogElement>(null)
-  useEffect(() => { const dialog = modal.current; dialog?.showModal(); return () => { dialog?.close() } }, [])
   const preview = change.kind === 'replace' ? `data:${change.draft.mediaType};base64,${change.draft.base64}` : change.kind === 'remove' ? null : undefined
   async function choose(): Promise<void> {
     if (lock.current) return
@@ -34,7 +33,7 @@ export default function CampaignEditor({ campaign, onSaved, onCancel }: { campai
     } catch { setError('Campaign could not be saved. Your changes are still here; check the details and try again.') }
     finally { lock.current = false; setBusy(false) }
   }
-  return <dialog ref={modal} className="campaign-dialog" aria-labelledby="campaign-editor-title" onCancel={event => { event.preventDefault(); if (!lock.current) onCancel() }}>
+  return <ActionModal titleId="campaign-editor-title" busy={busy} initialFocus="#campaign-name" canCancel={()=>!lock.current} onCancel={onCancel}>
     <form className="campaign-form" onSubmit={save}>
       <div><p className="eyebrow">CAMPAIGN SETTINGS</p><h2 id="campaign-editor-title">{campaign ? 'Edit Campaign' : 'Create Campaign'}</h2></div>
       <label htmlFor="campaign-name">Campaign name</label><input id="campaign-name" value={name} onChange={event => setName(event.target.value)} required maxLength={120} disabled={busy} placeholder="e.g. Valorstell — Call of the Red" />
@@ -47,5 +46,5 @@ export default function CampaignEditor({ campaign, onSaved, onCancel }: { campai
       {error && <p role="alert" className="notice">{error}</p>}
       <div className="controls editor-actions"><button className="outline" type="button" disabled={busy} onClick={onCancel}>Cancel</button><button className="primary" type="submit" disabled={busy || !name.trim()}>{busy ? 'Working…' : campaign ? 'Save changes' : 'Create Campaign'}</button></div>
     </form>
-  </dialog>
+  </ActionModal>
 }

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useEffect, useRef, useState } from 'react'
+import ActionModal from './ActionModal'
+import { useState } from 'react'
 import type { CampaignArchivePreview } from '../../../shared/backup'
 
-export default function CampaignImportDialog({preview,busy,onCancel,onImport}:{preview:CampaignArchivePreview;busy:boolean;onCancel:()=>void;onImport:(mode:'merge'|'copy',name:string)=>void}):React.JSX.Element {
-  const modal=useRef<HTMLDialogElement>(null)
+export default function CampaignImportDialog({preview,busy,error,onCancel,onImport}:{preview:CampaignArchivePreview;busy:boolean;error:string;onCancel:()=>void;onImport:(mode:'merge'|'copy',name:string)=>void}):React.JSX.Element {
   const [mode,setMode]=useState<'merge'|'copy'>('merge')
   const [name,setName]=useState(`${preview.campaign.name.slice(0,113)} (Copy)`)
-  useEffect(()=>{const dialog=modal.current;dialog?.showModal();return()=>{dialog?.close()}},[])
   const c=preview.campaign, plan=preview.campaigns[0]
-  return <dialog ref={modal} className="campaign-dialog" aria-labelledby="campaign-import-title" onCancel={event=>{event.preventDefault();if(!busy)onCancel()}}>
-    <div className="campaign-form"><h2 id="campaign-import-title">Import Campaign</h2>
+  return <ActionModal titleId="campaign-import-title" busy={busy} initialFocus="#campaign-import-title" onCancel={onCancel}>
+    <div className="campaign-form"><h2 id="campaign-import-title" tabIndex={-1}>Import Campaign</h2>
     <p className="notice" role="status">Archive validation successful.</p>
     <p className="muted" style={{overflowWrap:'anywhere'}}>{preview.inspection.path}</p>
     <div className="campaign-cover campaign-cover-wide campaign-cover-placeholder">{preview.bannerDataUrl ? <img src={preview.bannerDataUrl} alt="Campaign banner" /> : <span className="muted">No campaign banner</span>}</div>
@@ -24,7 +23,8 @@ export default function CampaignImportDialog({preview,busy,onCancel,onImport}:{p
     </fieldset>
     <label><input type="checkbox" checked disabled /> Create a safety backup before importing (required)</label>
     <p className="muted">Unrelated campaigns, reusable content and local preferences are preserved. Only import archives you trust.</p>
-    <div className="controls editor-actions"><button className="outline" disabled={busy} onClick={onCancel}>Cancel</button><button className="primary" disabled={busy||(mode==='copy'&&!name.trim())} onClick={()=>onImport(mode,name)}>{busy?'Importing…':'Import Campaign'}</button></div>
+    {error&&<p role="alert" className="notice">{error} Close and preview the campaign again before retrying.</p>}
+    <div className="controls editor-actions"><button className="outline" disabled={busy} onClick={onCancel}>{error?'Close':'Cancel'}</button><button className="primary" disabled={busy||!!error||(mode==='copy'&&!name.trim())} onClick={()=>onImport(mode,name)}>{busy?'Importing…':'Import Campaign'}</button></div>
     </div>
-  </dialog>
+  </ActionModal>
 }

@@ -1,5 +1,6 @@
 import type { PackageInput, PackageMetadata, PackagePreview } from '../shared/packages'
-import type { ContentInput, ContentRecord } from '../shared/content'
+import type { RevisionRequest, RevisionHistory } from '../shared/revisions'
+import type { ContentInput, ContentRecord, ContentIdentity, ContentAction } from '../shared/content'
 import type { CampaignArchivePreview, BackupPreferences, BackupResult, BackupInspection, RestorePreview, RestoreResult, BackupSettings, BackupManagementStatus } from '../shared/backup'
 import type { CampaignSettingsInput, CampaignSummary, CampaignActivity, BannerChange, BannerDraft, CampaignAction, CampaignStatus, CampaignPurgeResult } from '../shared/campaign'
 
@@ -28,6 +29,10 @@ declare global {
       exportContentPackage: (input:PackageInput,ids:string[]) => Promise<(BackupResult & {metadata:PackageMetadata}) | null>
       previewContentPackage: () => Promise<PackagePreview | null>
       importContentPackage: (token:string,prefs:BackupPreferences,ids:string[]) => Promise<RestoreResult>
+      duplicateContent: (identity:ContentIdentity) => Promise<ContentRecord>
+      administerContent: (identities:ContentIdentity[],action:ContentAction,confirmation:string) => Promise<ContentRecord[]>
+      listRevisions: (id:string) => Promise<RevisionHistory>
+      applyRevision: (id:string,request:RevisionRequest) => Promise<RevisionHistory>
       listContent: () => Promise<ContentRecord[]>
       saveContent: (input: ContentInput, existing?: {id:string;revisionId:string}) => Promise<ContentRecord>
       previewRestore: (historyId?: string) => Promise<RestorePreview | null>
@@ -50,7 +55,7 @@ declare global {
       createCampaign: (input: CampaignSettingsInput, change: BannerChange) => Promise<CampaignSummary>
       updateCampaign: (id: string, input: CampaignSettingsInput, change: BannerChange) => Promise<CampaignSummary>
       chooseCampaignBanner: () => Promise<BannerDraft | null>
-      getCampaignBanner: (id: string, assetId: string) => Promise<string | null>
+      getCampaignBanner: (id: string, assetId: string, revisionId?:string) => Promise<string | null>
     }
   }
 }

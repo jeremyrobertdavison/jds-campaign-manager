@@ -126,3 +126,13 @@ footer span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 /* Campaign archive import controls */
 .campaign-form fieldset { display:grid; gap:8px; border:1px solid var(--border); border-radius:6px; padding:12px; min-width:0; }
 .campaign-form input[type="radio"], .campaign-form input[type="checkbox"] { width:auto; margin-right:6px; accent-color:var(--accent); }
+
+/* Shared action dialogs: always above the workspace, with bounded content. */
+.action-dialog-wide { width:min(1000px,calc(100vw - 48px)); }
+.action-dialog-wide .campaign-form { max-width:none; }
+.campaign-dialog { position:fixed; inset:0; margin:auto; overflow-wrap:anywhere; }
+.campaign-dialog .editor-actions { position:sticky; bottom:0; background:var(--panel); padding:12px 0 4px; border-top:1px solid var(--border); z-index:1; }
+.action-record-list { max-height:160px; overflow:auto; padding-left:24px; }
+.campaign-dialog .notice { white-space:pre-wrap; }
+.campaign-dialog .dashboard-panels { grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); }
+.campaign-dialog .action-blocked { margin-bottom:12px; }

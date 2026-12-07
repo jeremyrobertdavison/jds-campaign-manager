@@ -1,5 +1,6 @@
 import type { PackageInput } from '../shared/packages'
-import type { ContentInput } from '../shared/content'
+import type { RevisionRequest } from '../shared/revisions'
+import type { ContentInput, ContentIdentity, ContentAction } from '../shared/content'
 import { contextBridge, ipcRenderer } from 'electron'
 import type { CampaignSettingsInput, BannerChange, CampaignAction, CampaignStatus } from '../shared/campaign'
 
@@ -13,6 +14,10 @@ contextBridge.exposeInMainWorld('jdcm', {
   exportContentPackage: (input:PackageInput,ids:string[]) => ipcRenderer.invoke('jdcm:export-content-package',input,ids),
   previewContentPackage: () => ipcRenderer.invoke('jdcm:preview-content-package'),
   importContentPackage: (token:string,prefs:BackupPreferences,ids:string[]) => ipcRenderer.invoke('jdcm:import-content-package',token,prefs,ids),
+  duplicateContent: (identity:ContentIdentity) => ipcRenderer.invoke('jdcm:duplicate-content',identity),
+  administerContent: (identities:ContentIdentity[],action:ContentAction,confirmation:string) => ipcRenderer.invoke('jdcm:administer-content',identities,action,confirmation),
+  listRevisions: (id:string) => ipcRenderer.invoke('jdcm:list-revisions',id),
+  applyRevision: (id:string,request:RevisionRequest) => ipcRenderer.invoke('jdcm:apply-revision',id,request),
   listContent: () => ipcRenderer.invoke('jdcm:list-content'),
   saveContent: (input: ContentInput, existing?: {id:string;revisionId:string}) => ipcRenderer.invoke('jdcm:save-content', input, existing),
   previewRestore: (historyId?: string) => ipcRenderer.invoke('jdcm:preview-restore', historyId),
@@ -35,5 +40,5 @@ contextBridge.exposeInMainWorld('jdcm', {
   createCampaign: (input: CampaignSettingsInput, change: BannerChange) => ipcRenderer.invoke('jdcm:create-campaign', input, change),
   updateCampaign: (id: string, input: CampaignSettingsInput, change: BannerChange) => ipcRenderer.invoke('jdcm:update-campaign', id, input, change),
   chooseCampaignBanner: () => ipcRenderer.invoke('jdcm:choose-campaign-banner'),
-  getCampaignBanner: (id: string, assetId: string) => ipcRenderer.invoke('jdcm:get-campaign-banner', id, assetId)
+  getCampaignBanner: (id: string, assetId: string,revisionId?:string) => ipcRenderer.invoke('jdcm:get-campaign-banner', id, assetId,revisionId)
 })

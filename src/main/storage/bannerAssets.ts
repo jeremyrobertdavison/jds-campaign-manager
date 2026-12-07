@@ -76,12 +76,13 @@ export function registerBanner(db: DatabaseSync, banner: ManagedBanner, createdA
   db.prepare('INSERT INTO assets(asset_id,blob_sha256,original_name,provenance_json,created_at) VALUES (?,?,?,?,?)').run(banner.assetId, banner.sha256, banner.originalName, JSON.stringify({ kind: 'user_supplied', license: null }), createdAt)
   db.prepare("INSERT INTO blob_presence(sha256,status,verified_at) VALUES (?,'available',?) ON CONFLICT(sha256) DO UPDATE SET status='available',verified_at=excluded.verified_at").run(banner.sha256, createdAt)
 }
-export function loadCampaignBanner(db: DatabaseSync, root: string, campaignId: unknown, assetId: unknown): string | null {
+export function loadCampaignBanner(db: DatabaseSync, root: string, campaignId: unknown, assetId: unknown, revisionId?:unknown): string | null {
   if (typeof campaignId !== 'string' || typeof assetId !== 'string' || !/^[0-9a-f-]{36}$/i.test(campaignId) || !/^[0-9a-f-]{36}$/i.test(assetId)) throw new Error('Invalid campaign banner identity.')
+  if(revisionId!==undefined&&(typeof revisionId!=='string'||!/^[-0-9a-f]{36}$/i.test(revisionId)))throw new Error('Invalid revision identity.')
   const row = db.prepare(`SELECT b.sha256,b.media_type,b.byte_count FROM records r
-    JOIN record_heads h ON h.record_id=r.record_id JOIN revision_assets ra ON ra.revision_id=h.revision_id
+    JOIN record_heads h ON h.record_id=r.record_id JOIN revisions v ON v.record_id=r.record_id AND v.revision_id=COALESCE(?,h.revision_id) JOIN revision_assets ra ON ra.revision_id=v.revision_id
     JOIN assets a ON a.asset_id=ra.asset_id JOIN asset_blobs b ON b.sha256=a.blob_sha256
-    WHERE r.record_id=? AND r.type_key='campaign' AND ra.role='cover' AND a.asset_id=?`).get(campaignId, assetId)
+    WHERE r.record_id=? AND r.type_key='campaign' AND ra.role='cover' AND a.asset_id=?`).get(revisionId as string|undefined ?? null,campaignId, assetId)
   if (!row) return null
   try {
     const bytes = readBoundedImage(blobPath(root, String(row.sha256)))

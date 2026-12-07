@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { canonical, hash, validateInput } from './campaigns'
-import { contentKinds, type ContentInput, type ContentKind, type ContentRecord } from '../../shared/content'
+import { contentKinds, type ContentInput, type ContentKind, type ContentRecord, type ContentStatus, type ContentIdentity } from '../../shared/content'
 const catalog = '00000000-0000-4000-8000-000000000001'
 export function isContentKind(kind: unknown): kind is ContentKind { return contentKinds.some(k => k === kind) }
 export function validateContent(raw: unknown): ContentInput {
@@ -12,8 +12,8 @@ export function validateContent(raw: unknown): ContentInput {
   const input = validateInput({name,description})
   return {kind,name:input.name.trim(),description:input.description}
 }
-export function contentBody(input: ContentInput) {
-  return {name:input.name,lifecycle:'active',visibility:{mode:'dm_only'},source:{kind:'homebrew',license:null},tags:[],aliases:[],data:{format:'draft-v1',description:input.description,rules_profile:'dnd-2024'},links:[],assets:[]}
+export function contentBody(input: ContentInput, lifecycle:ContentStatus = 'active') {
+  return {name:input.name,lifecycle,visibility:{mode:'dm_only'},source:{kind:'homebrew',license:null},tags:[],aliases:[],data:{format:'draft-v1',description:input.description,rules_profile:'dnd-2024'},links:[],assets:[]}
 }
 export function listContent(db: DatabaseSync): ContentRecord[] {
   return db.prepare(`SELECT r.record_id AS id,r.type_key AS kind,r.created_at AS createdAt,v.revision_id AS revisionId,v.created_at AS updatedAt,v.envelope_json AS envelope,
@@ -22,8 +22,9 @@ export function listContent(db: DatabaseSync): ContentRecord[] {
     WHERE r.scope_id=? AND r.type_key IN ('creature','spell','item','feat') ORDER BY r.record_id`).all(catalog).map(row => {
     const envelope=JSON.parse(String(row.envelope)), c=envelope.content
     const input=validateContent({kind:row.kind,name:c.name,description:c.data.description})
-    if (envelope.schema_version!==1 || canonical(c)!==canonical(contentBody(input))) throw new Error('Unsupported reusable content record.')
-    return {...input,id:String(row.id),revisionId:String(row.revisionId),createdAt:String(row.createdAt),updatedAt:String(row.updatedAt),hasRevisionConflict:Number(row.tips)>1, ...(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='package_membership'").get() ? {packages: db.prepare('SELECT metadata_json FROM package_membership WHERE record_id=? ORDER BY package_id,package_version').all(row.id as string).map(r=>JSON.parse(String(r.metadata_json)))} : {})}
+    const status=validateStatus(c.lifecycle)
+    if (envelope.schema_version!==1 || canonical(c)!==canonical(contentBody(input,status))) throw new Error('Unsupported reusable content record.')
+    return {...input,status,id:String(row.id),revisionId:String(row.revisionId),createdAt:String(row.createdAt),updatedAt:String(row.updatedAt),hasRevisionConflict:Number(row.tips)>1, ...(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='package_membership'").get() ? {packages: db.prepare('SELECT metadata_json FROM package_membership WHERE record_id=? ORDER BY package_id,package_version').all(row.id as string).map(r=>JSON.parse(String(r.metadata_json)))} : {})}
   })
 }
 export function saveContent(db: DatabaseSync, raw: unknown, existing?: unknown): ContentRecord {
@@ -38,7 +39,7 @@ export function saveContent(db: DatabaseSync, raw: unknown, existing?: unknown):
   db.exec('BEGIN IMMEDIATE')
   try {
     const old=expected ? listContent(db).find(r=>r.id===expected!.id) : undefined
-    if (expected && (!old || old.revisionId!==expected.revisionId || old.kind!==input.kind)) throw new Error('Content changed or is unavailable. Reload before editing.')
+    if (expected && (!old || old.revisionId!==expected.revisionId || old.kind!==input.kind || old.status!=='active')) throw new Error('Content changed or is unavailable. Reload before editing.')
     if (old && old.name===input.name && old.description===input.description) { db.exec('COMMIT'); return old }
     const id=old?.id??randomUUID(), revisionId=randomUUID(), now=new Date().toISOString()
     const origin=db.prepare('SELECT installation_id FROM installation WHERE singleton=1').get()?.installation_id
@@ -55,4 +56,20 @@ export function saveContent(db: DatabaseSync, raw: unknown, existing?: unknown):
     const saved=listContent(db).find(r=>r.id===id)!
     db.exec('COMMIT'); return saved
   } catch(e) { db.exec('ROLLBACK'); throw e }
+}
+
+export function validateStatus(value:unknown):ContentStatus {
+  if(value!=='active'&&value!=='archived'&&value!=='deleted')throw new Error('Unsupported content lifecycle.')
+  return value
+}
+export function parseContentIdentity(raw:unknown):ContentIdentity {
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('Invalid content identity.')
+  const {id,revisionId}=raw as Record<string,unknown>
+  if(typeof id!=='string'||typeof revisionId!=='string'||Object.keys(raw).some(k=>k!=='id'&&k!=='revisionId'))throw new Error('Invalid content identity.')
+  return {id,revisionId}
+}
+export function duplicateContent(db:DatabaseSync,raw:unknown):ContentRecord {
+  const expected=parseContentIdentity(raw), old=listContent(db).find(r=>r.id===expected.id)
+  if(!old||old.revisionId!==expected.revisionId||old.status!=='active')throw new Error('Content changed or is unavailable.')
+  return saveContent(db,{kind:old.kind,name:old.name.slice(0,112).replace(/[\uD800-\uDBFF]$/,'')+' (Copy)',description:old.description})
 }

@@ -1,4 +1,4 @@
-import { isContentKind, validateContent, contentBody, listContent } from '../storage/content'
+import { isContentKind, validateContent, contentBody, listContent, validateStatus } from '../storage/content'
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createHash, randomUUID } from 'node:crypto'
 import { link, lstat, mkdir, realpath, rm } from 'node:fs/promises'
@@ -62,7 +62,7 @@ function validateSource(db: DatabaseSync): void {
     if (c.data.rules_profile !== 'dnd-2024' || !['active','archived','deleted'].includes(c.lifecycle) || c.data.status !== c.lifecycle || c.visibility.mode !== 'dm_only' || !Array.isArray(c.assets) || c.assets.length>1 || c.assets.some((a: {role:string;visibility:string;asset_id:string;reference_id:string}) => a.role !== 'cover' || a.visibility !== 'dm_only' || !uuid.test(a.asset_id) || !uuid.test(a.reference_id))) throw new Error('Unsupported backup campaign revision.')
     } else {
       const input=validateContent({kind:record.type_key,name:c.name,description:c.data.description})
-      same(c,contentBody(input),'Unsupported reusable content revision.')
+      same(c,contentBody(input,validateStatus(c.lifecycle)),'Unsupported reusable content revision.')
     }
     const contentIdentity = {type:record.type_key,scope_id:catalog,schema_version:1,content:c}
     const parentIds = ancestry.get(String(r.revision_id)) ?? []

@@ -1,3 +1,4 @@
+import RevisionManager from './components/RevisionManager'
 import CampaignImportDialog from './components/CampaignImportDialog'
 import type { CampaignArchivePreview } from '../../shared/backup'
 import ContentManager from './components/ContentManager'
@@ -81,6 +82,8 @@ export default function App(): React.JSX.Element {
     return ()=>{active=false;clearInterval(timer)}
   }, [])
   const [reload, setReload] = useState(0)
+  const [revisionCampaign,setRevisionCampaign]=useState<string|null>(null)
+  useEffect(()=>setRevisionCampaign(null),[page])
   const [editor, setEditor] = useState<{ campaign?: CampaignSummary } | null>(null)
   const [pendingAction, setPendingAction] = useState<{ campaign: CampaignSummary; action: CampaignAction } | null>(null)
   const activeCampaign = campaigns?.find(campaign => campaign.id === activeId && campaign.status === 'active')
@@ -134,7 +137,7 @@ export default function App(): React.JSX.Element {
     finally { setRestoreBusy(false) }
   }
   async function applyRestore(restorePrefs: boolean): Promise<void> {
-    if (!restorePreview || backupBusy || inspectionBusy || restoreBusy) return
+    if (!restorePreview || restoreError || backupBusy || inspectionBusy || restoreBusy) return
     setRestoreBusy(true); setRestoreError('')
     try {
       const result = await window.jdcm.restoreBackup(restorePreview.token, { theme, activeCampaignId: activeId }, restorePrefs)
@@ -142,7 +145,7 @@ export default function App(): React.JSX.Element {
       if (result.preferences) { setTheme(result.preferences.theme); setActiveId(result.preferences.activeCampaignId) }
       else if (activeId && !result.library.some(c => c.id === activeId && c.status === 'active')) setActiveId(null)
       setRestorePreview(null); setRestoreResult(result)
-    } catch (error) { setRestoreError(error instanceof Error ? error.message : 'Restoration failed.'); setRestorePreview(null) }
+    } catch (error) { setRestoreError(error instanceof Error ? error.message : 'Restoration failed.') }
     finally { setRestoreBusy(false) }
   }
 
@@ -161,13 +164,13 @@ export default function App(): React.JSX.Element {
     finally { setArchiveBusy(false) }
   }
   async function applyCampaignImport(mode:'merge'|'copy', name:string): Promise<void> {
-    if (!archivePreview || archiveBusy) return
+    if (!archivePreview || archiveError || archiveBusy) return
     setArchiveBusy(true); setArchiveError('')
     try {
       const result=await window.jdcm.importCampaign(archivePreview.token,{theme,activeCampaignId:activeId},mode,name)
       setCampaigns(result.library); setCampaignError(''); setArchivePreview(null)
       setArchiveNotice(`Campaign import complete: ${result.campaigns.map(c=>`${c.name} (${c.disposition}${c.hasConflict?', revision conflict':''})`).join(', ')}. Safety backup: ${result.safetyBackup.path}`)
-    } catch(error) { setArchiveError(String(error)); setArchivePreview(null) }
+    } catch(error) { setArchiveError(String(error)) }
     finally { setArchiveBusy(false) }
   }
 
@@ -218,14 +221,15 @@ export default function App(): React.JSX.Element {
           {(backupBusy || restoreBusy || management?.busy) && page !== 'Backup & Restore' && <p role="status" className="notice">Backup operation in progress. Campaign changes are temporarily disabled.</p>}
           {(managementError || management?.error) && page !== 'Backup & Restore' && <p role="alert" className="notice">{managementError || management?.error} <button className="outline" onClick={()=>setPage('Backup & Restore')}>Backup &amp; Restore</button></p>}
           {archiveNotice && <p role="status" className="notice">{archiveNotice} <button className="outline" onClick={()=>setArchiveNotice('')}>Dismiss</button></p>}
-          {archiveError && <p role="alert" className="notice">{archiveError} <button className="outline" onClick={()=>setArchiveError('')}>Dismiss</button></p>}
+          {archiveError && !archivePreview && <p role="alert" className="notice">{archiveError} <button className="outline" onClick={()=>setArchiveError('')}>Dismiss</button></p>}
           {archiveBusy && <p role="status" className="notice">Campaign archive operation in progress…</p>}
           {purgeNotice && <p role="status" className="notice">{purgeNotice} <button className="outline" onClick={() => setPurgeNotice('')}>Dismiss</button></p>}
           {error && <p role="alert" className="notice">Application information could not be retrieved from the desktop process.</p>}
-          {page === 'Campaigns' ? <CampaignLibrary archiveBusy={archiveBusy || !!management?.busy} onImport={()=>void chooseCampaignImport()} onExport={c=>void exportCampaign(c)} campaigns={campaigns} error={campaignError} activeId={activeId} onRetry={() => setReload(value => value + 1)} onCreate={() => setEditor({})} onEdit={campaign => setEditor({ campaign })} onOpen={openCampaign} onAction={(campaign, action) => setPendingAction({ campaign, action })} /> : page === 'Dashboard' && activeCampaign ? <CampaignDashboard archiveBusy={archiveBusy || !!management?.busy} onExport={()=>void exportCampaign(activeCampaign)} key={activeCampaign.id} campaign={activeCampaign} onEdit={() => setEditor({ campaign: activeCampaign })} onLibrary={goToLibrary} onAction={action => setPendingAction({ campaign: activeCampaign, action })} /> : page === 'Dashboard' ? <>
+          {revisionCampaign&&(page==='Campaigns'||page==='Dashboard')&&<RevisionManager id={revisionCampaign} blocked={backupBusy||restoreBusy||inspectionBusy||archiveBusy||!!management?.busy} onClose={()=>setRevisionCampaign(null)} onChanged={()=>setReload(n=>n+1)}/>}
+          {page === 'Campaigns' ? <CampaignLibrary onHistory={c=>setRevisionCampaign(c.id)} archiveBusy={archiveBusy || !!management?.busy} onImport={()=>void chooseCampaignImport()} onExport={c=>void exportCampaign(c)} campaigns={campaigns} error={campaignError} activeId={activeId} onRetry={() => setReload(value => value + 1)} onCreate={() => setEditor({})} onEdit={campaign => setEditor({ campaign })} onOpen={openCampaign} onAction={(campaign, action) => setPendingAction({ campaign, action })} /> : page === 'Dashboard' && activeCampaign ? <CampaignDashboard onHistory={()=>setRevisionCampaign(activeCampaign.id)} archiveBusy={archiveBusy || !!management?.busy} onExport={()=>void exportCampaign(activeCampaign)} key={activeCampaign.id} campaign={activeCampaign} onEdit={() => setEditor({ campaign: activeCampaign })} onLibrary={goToLibrary} onAction={action => setPendingAction({ campaign: activeCampaign, action })} /> : page === 'Dashboard' ? <>
             {campaignError ? <div className="notice" role="alert">{campaignError} <button className="outline" onClick={() => setReload(value => value + 1)}>Retry</button> <button className="outline" onClick={goToLibrary}>All Campaigns</button></div> : campaigns === null ? <p role="status">Opening campaign…</p> : <section className="panel"><h2>Choose a campaign</h2><p>Open a campaign to enter its workspace.</p><button className="primary" onClick={goToLibrary}>All Campaigns</button></section>}
           </> : page === 'Backup & Restore' ? <BackupPage management={management} managementError={managementError} onManagement={setManagement} onBackupNow={()=>void exportBackup(true)} busy={backupBusy} result={backupResult} error={backupError} onCreate={() => void exportBackup()} inspectionBusy={inspectionBusy} inspection={inspection} inspectionError={inspectionError} onInspect={id => void inspectSelectedBackup(id)} restoreBusy={restoreBusy} restorePreview={restorePreview} restoreResult={restoreResult} restoreError={restoreError} onChooseRestore={id => void chooseRestore(id)} onRestore={value => void applyRestore(value)} onCancelRestore={() => { setRestorePreview(null); setRestoreError('') }} /> : page === 'Content Manager' ? <ContentManager preferences={{theme,activeCampaignId:activeId}} blocked={backupBusy || restoreBusy || inspectionBusy || !!management?.busy} /> : page === 'Settings' ? <><h1>Settings</h1><section className="panel"><h2>Appearance</h2><p>Choose your preferred application theme.</p><div className="controls"><button className={theme === 'dark' ? 'primary' : 'outline'} aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button><button className={theme === 'light' ? 'primary' : 'outline'} aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>Light</button></div></section><section className="panel"><h2>Local storage</h2>{storage ? <dl className="details" style={{ overflowWrap: 'anywhere' }}><dt>Database status</dt><dd>{storage.status}</dd><dt>SQLite version</dt><dd>{storage.sqliteVersion}</dd><dt>Schema version</dt><dd>{storage.schemaVersion}</dd><dt>Installation ID</dt><dd>{storage.installationId}</dd><dt>Data directory</dt><dd>{storage.dataDirectory}</dd><dt>Database file</dt><dd>{storage.databasePath}</dd></dl> : <p role="status">{storageError ? 'Storage information unavailable.' : 'Loading storage information…'}</p>}<p className="muted">Campaign records are stored locally. Create a portable backup using Backup & Restore. Restore a compatible backup to merge campaign records.</p></section></> : page === 'About'  ? <><h1>About JDCM</h1><section className="panel"><h2>JD's Campaign Manager</h2><p>Free and open-source campaign management software in development.</p>{info ? <Versions info={info} /> : <p>{error ? 'Desktop bridge unavailable.' : 'Loading application information…'}</p>}</section></> : <><p className="eyebrow">PLANNED MODULE</p><h1>{page}</h1><section className="panel"><h2>Not implemented yet</h2><p>This workspace is reserved for a future development milestone. No records can be created or modified here yet.</p><button className="outline" onClick={() => activeCampaign ? setPage('Dashboard') : goToLibrary()}>{activeCampaign ? 'Return to dashboard' : 'All Campaigns'}</button></section></>}
-          {archivePreview && <CampaignImportDialog preview={archivePreview} busy={archiveBusy} onCancel={()=>setArchivePreview(null)} onImport={(mode,name)=>void applyCampaignImport(mode,name)} />}
+          {archivePreview && <CampaignImportDialog preview={archivePreview} busy={archiveBusy} error={archiveError} onCancel={()=>{setArchivePreview(null);setArchiveError('')}} onImport={(mode,name)=>void applyCampaignImport(mode,name)} />}
           {pendingAction && <CampaignActionDialog campaign={pendingAction.campaign} action={pendingAction.action} onCancel={() => setPendingAction(null)} onPurged={result => {
             setCampaigns(previous => previous?.filter(item => item.id !== result.id) ?? [])
             if (activeId === result.id) goToLibrary()

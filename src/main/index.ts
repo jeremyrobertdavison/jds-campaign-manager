@@ -2,7 +2,9 @@ import { exportContentPackage } from './backup/contentPackage'
 import { packageMetadata, listAuthoredPackages, validateSelection } from './storage/packages'
 import { previewPackageImport } from './backup/restoreBackup'
 import type { PackagePreview } from '../shared/packages'
-import { listContent, saveContent } from './storage/content'
+import { administerContent } from './storage/contentAdmin'
+import { listRevisions, applyRevision } from './storage/revisions'
+import { listContent, saveContent, duplicateContent } from './storage/content'
 import { app, BrowserWindow, ipcMain, session, dialog, shell } from 'electron'
 import { join } from 'node:path'
 import type { IpcMainInvokeEvent } from 'electron'
@@ -310,6 +312,10 @@ void app.whenReady().then(async () => {
     finally{backupInProgress=false}
   })
 
+  ipcMain.handle('jdcm:duplicate-content',(event,raw:unknown)=>{validateSender(event);requireWritableStorage();if(!storage)throw new Error('Storage unavailable');return duplicateContent(storage.db,raw)})
+  ipcMain.handle('jdcm:administer-content',(event,raw:unknown,action:unknown,confirmation:unknown)=>{validateSender(event);requireWritableStorage();if(!storage)throw new Error('Storage unavailable');return administerContent(storage.db,raw,action,confirmation)})
+  ipcMain.handle('jdcm:list-revisions',(event,id:unknown)=>{validateSender(event);if(!storage)throw new Error('Storage unavailable');return listRevisions(storage.db,id)})
+  ipcMain.handle('jdcm:apply-revision',(event,id:unknown,raw:unknown)=>{validateSender(event);requireWritableStorage();if(!storage)throw new Error('Storage unavailable');return applyRevision(storage.db,id,raw)})
   ipcMain.handle('jdcm:list-content', event => { validateSender(event); if (!storage) throw new Error('Storage unavailable'); return listContent(storage.db) })
   ipcMain.handle('jdcm:save-content', (event, raw: unknown, existing?: unknown) => { validateSender(event); requireWritableStorage(); if (!storage) throw new Error('Storage unavailable'); return saveContent(storage.db,raw,existing) })
 
@@ -353,10 +359,10 @@ void app.whenReady().then(async () => {
     if (!window) throw new Error('Window unavailable')
     return chooseBanner(window)
   })
-  ipcMain.handle('jdcm:get-campaign-banner', (event, id: unknown, assetId: unknown) => {
+  ipcMain.handle('jdcm:get-campaign-banner', (event, id: unknown, assetId: unknown, revisionId?:unknown) => {
     validateSender(event)
     if (!storage) throw new Error('Storage unavailable')
-    return loadCampaignBanner(storage.db, dataRoot, id, assetId)
+    return loadCampaignBanner(storage.db, dataRoot, id, assetId,revisionId)
   })
 
   createWindow()

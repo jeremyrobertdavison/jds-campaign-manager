@@ -6,15 +6,15 @@ JD's Campaign Manager is designed to provide a comprehensive, offline-capable wo
 
 ## Project status
 
-**v0.1.0 — Campaign Management (alpha)**
+**v0.3.0 — Content Management and Portability (alpha)**
 
-The first functional campaign management milestone is complete. Users can create, customize, organize, and manage multiple campaigns, with persistent local storage and dedicated campaign workspaces.
+Campaign management, backup/restoration, reusable content administration, individual campaign archives and shareable content packages are implemented. Users can manage homebrew drafts, transfer campaigns, and resolve divergent record revisions without erasing history.
 
-JDCM is still in early development. Character sheets, NPC management, encounter building, session planning, and other content modules are not yet implemented. The D&D 2024 SRD is not yet bundled. Full backup and restoration is the next development milestone; do not rely on this alpha as the sole store for important campaign data.
+JDCM is still in early development. Character sheets, NPC management, encounter building, session planning, and other content modules are not yet implemented. The D&D 2024 SRD is not yet bundled. SRD compendiums and structured D&D mechanics editors are next. Keep independent backup copies; do not rely on this alpha as the sole store for important campaign data.
 
 See the [GitHub Releases page](https://github.com/jeremyrobertdavison/jds-campaign-manager/releases) for versioned source releases and release notes.
 
-## What works in v0.1.0
+## What works in v0.3.0
 
 ### Campaign library
 
@@ -47,12 +47,50 @@ See the [GitHub Releases page](https://github.com/jeremyrobertdavison/jds-campai
 - Permanently delete campaigns from Trash with explicit typed confirmation.
 - Preserve unrelated campaigns, shared artwork, and existing backup files during permanent deletion.
 
+### Backup and restoration
+
+Open **Administration → Backup & Restore** to create, inspect, restore, or manage backups.
+
+- Export a consistent SQLite snapshot, registered artwork (including historical banners), revision history, and supported portable preferences into one `.jdcbak` archive.
+- Include active, archived, and trashed campaigns; inspect archive checksums, database integrity, schema compatibility, and campaign inventory before restoring.
+- Preview additive restoration: import missing campaigns, apply newer descendant revisions, and preserve unrelated local data and newer local revisions.
+- Preserve divergent revision histories and flag conflicts without silently replacing the local active revision.
+- Require a complete safety backup before restoring; optionally restore theme and active campaign preferences while retaining the destination installation identity.
+- Configure independent Daily, Weekly, and On Exit backups. Daily is enabled by default; weekly and on-exit backups are initially disabled. Weekly periods run Monday–Sunday in local calendar time.
+- Choose a backup directory and retain the last 1–10 automatic backups (default: 3 across all automatic categories). Manual and pre-restoration backups are excluded from automatic rotation.
+- Use Backup Now, persistent backup history, inspection, restoration, Show in folder, and confirmed deletion. Missing files and backup failures are reported.
+- Collapse or expand sidebar navigation groups; local navigation preferences survive application restarts.
+
+Scheduled backups run only while JDCM is open, with missed calendar periods handled on reopening. On-exit backups require normal shutdown. Older automatic backups are rotated only after a successful verified automatic backup.
+
+### Reusable content and administration
+
+- Create and edit descriptive D&D 2024 creature, spell, item and feat drafts in the Content Manager.
+- Search and filter by category, source and lifecycle state; duplicate records into independent homebrew copies.
+- Archive, restore, move to Trash and permanently delete eligible records; bulk lifecycle changes are transactional.
+- Permanently deleting a record requires typed confirmation and is blocked for unsupported dependencies.
+- Inspect revision history, restore historical content or campaign artwork, compare divergent revisions and resolve conflicts by choosing or manually combining versions. Resolution preserves the original histories.
+- Browse package metadata and provenance, including package identity, version, author and stated license.
+
+### Portable campaign archives and content packages
+
+- Export one campaign and its current and historical artwork and revisions as a `.jdccmp` archive, excluding unrelated data.
+- Preview and merge campaign imports using revision ancestry, or import the current version as a new active campaign with a fresh identity and history.
+- Create `.jdcpak` packages from selected homebrew records, assign metadata and reuse authored package identities for updates.
+- Inspect packages before selective import; preserve local records, newer revisions, conflicts and provenance.
+- Require a complete safety backup before campaign or package imports. All three portable formats use ZIP32 archives and integrity checks, and complete `.jdcbak` backups include supported reusable content and package provenance.
+
+### Interface consistency
+
+- Shared centered `ActionModal` dialogs for creation, editing, lifecycle confirmations, revisions, package and campaign imports, backup restoration and backup settings.
+- Keyboard focus, Escape cancellation when idle, internal scrolling, and busy-state protection prevent off-screen forms from making the application appear frozen.
+
 ### Application foundation
 
 - Electron, React, and TypeScript desktop application.
 - Dark and light themes with persistent preferences.
 - Local SQLite storage, stable installation identity, and transactional database migrations.
-- Database schema version 3, with automatic pre-migration database snapshots.
+- Database schema version 4, with automatic pre-migration database snapshots.
 - Separate development and installed-application data directories.
 - No account or internet connection required for implemented core features.
 - Windows x64 MSI packaging support.
@@ -78,7 +116,7 @@ npm run build:win
 The Windows x64 installer for this version is generated at:
 
 ```text
-dist/JDCM-Setup-0.1.0-x64.msi
+dist/JDCM-Setup-0.3.0-x64.msi
 ```
 
 The installer bundles the required runtime. Once installed, the application does not require Node.js, Git, SQLite, or Visual Studio Code to run.
@@ -96,7 +134,7 @@ Campaign records and managed artwork are stored locally. JDCM does not require a
 
 Uninstalling and reinstalling the preliminary Windows MSI preserved application data in maintainer testing. Database migrations create pre-upgrade database snapshots, but these are not a substitute for complete backups of the database and artwork.
 
-Until full backup and restoration is implemented, close JDCM and keep independent copies of the entire relevant data directory before upgrades or major changes. Permanently deleting a campaign removes its live application records and associated history; existing backups may still contain that data. Database schema upgrades may prevent older application versions from opening the upgraded database.
+Create and inspect complete `.jdcbak` backups before upgrades or major changes, and keep copies on independent storage. Backups are unencrypted ZIP32 archives (under 4 GiB); use a destination supporting hard links, such as local NTFS. Checksums detect corruption, not authenticity; restore only trusted backups. Restoration supports compatible schema 3 and 4 campaign and reusable content records, with schema 3 archives migrated in temporary storage. Interactive revision resolution creates a new common descendant while preserving history. Backup history begins with Stage 4; earlier backups can still be selected through the file picker. Local backup schedules, history, and navigation collapse preferences are not portable backup preferences. Permanently deleting a campaign or content record removes its live application records and associated history; existing backups may still contain that data. Database schema upgrades may prevent older application versions from opening the upgraded database.
 
 ## Development roadmap
 
@@ -104,9 +142,9 @@ Until full backup and restoration is implemented, close JDCM and keep independen
 | --- | --- | --- |
 | v0.0.1 | Technical Foundation | Complete |
 | v0.1.0 | Campaign Management | Functionally complete |
-| v0.2.0 | Backup and Restoration | Next |
-| v0.3.0 | Content Management and Campaign Import/Export | Planned |
-| v0.4.0 | SRD and Compendiums | Planned |
+| v0.2.0 | Backup and Restoration | Functionally complete |
+| v0.3.0 | Content Management and Campaign Import/Export | Functionally complete |
+| v0.4.0 | SRD and Compendiums | Next |
 | v0.5.0 | Creature Creator | Planned |
 | v0.6.0 | Character and NPC Management | Planned |
 | v0.7.0 | Encounter Builder | Planned |
@@ -117,13 +155,12 @@ Until full backup and restoration is implemented, close JDCM and keep independen
 ### Additional planned capabilities
 
 - Character sheets, NPCs, quests, factions, and world information.
-- D&D 2024 SRD compendiums and homebrew spells, feats, items, and creatures.
+- Verified D&D 2024 SRD compendiums and structured mechanics editors for homebrew spells, feats, items, and creatures.
 - Creature Creator with reusable components, recommended challenge rating (CR), and DM override.
 - Encounter Builder with encounter balancing, creature recommendations, XP, and rewards.
 - Campaign Notes, Quick Notes, Session Planner, mind maps, and linked records.
 - Campaign recaps, reports, and image exports.
-- Full backups (`.jdcbak`), individual campaign archives (`.jdccmp`), and shareable content packages (`.jdcpak`).
-- Additive imports with revision-aware conflict handling that preserve newer revisions and unrelated records.
+- Extend existing portable archives, revision-aware imports, and conflict resolution to future record types and dependencies.
 - Foundry VTT import/export and optional Foundry Sync.
 - Token and map creation tools as longer-term objectives.
 
@@ -149,7 +186,7 @@ npm ci
 npm run dev
 ```
 
-To work from the exact v0.1.0 source rather than the latest development code, check out the `v0.1.0` tag before running `npm ci`.
+To work from the exact v0.3.0 source rather than the latest development code, check out the `v0.3.0` tag before running `npm ci`.
 
 ### Testing and building
 
@@ -161,29 +198,35 @@ npm run build:win
 
 Use the committed lockfile for reproducible dependency resolution. Windows installer builds are generated in `dist/`. The Windows build command explicitly disables automatic publishing.
 
-### v0.1.0 validation results
+### v0.3.0 validation results
 
 | Test suite | Result |
 | --- | --- |
 | TypeScript (Node and web) | Passed |
-| Storage unit tests | 5/5 passed |
-| Campaign unit tests | 27/27 passed |
-| SQLite runtime compatibility | 9/9 passed |
-| Storage regression tests | 9/9 passed |
-| **Automated regression total** | **50/50 passed** |
-| Campaign Library acceptance | 7/7 passed |
-| Campaign Customization acceptance | 12/12 passed |
-| Campaign Dashboard acceptance | 9/9 passed |
-| Campaign Administration acceptance | 11/11 passed |
-| Permanent Deletion acceptance | 7/7 passed |
-| **Manual acceptance total** | **46/46 passed** |
+| Storage unit tests | 5/5 |
+| Campaign unit tests | 27/27 |
+| Backup unit tests | 29/29 |
+| Content unit tests | 7/7 |
+| Campaign archive tests | 10/10 |
+| Content package tests | 10/10 |
+| Content administration tests | 14/14 |
+| SQLite runtime compatibility | 9/9 |
+| Storage regression tests | 9/9 |
+| **Automated regression total** | **120/120 passed** |
+| Content Manager acceptance | 14/14 |
+| Campaign Import/Export acceptance | 16/16 |
+| Content Packages acceptance | 18/18 |
+| Content Administration acceptance | 20/20 |
+| Modal interface acceptance | 16/16 |
+| **v0.3.0 manual acceptance total** | **84/84 passed** |
 
-These results reflect maintainer testing during v0.1.0 development. They do not constitute a security certification or verification of a final publicly distributed installer.
+These are maintainer-reported results from the final development build. They do not certify a publicly distributed installer. Content currently consists of descriptive drafts rather than full mechanical records. Official SRD content, content artwork, automated dependency discovery and structured editors remain planned. Package license metadata is descriptive, not independently authenticated.
 
 ## Documentation
 
 - [Master Project Specification](docs/MASTER_PROJECT_SPECIFICATION.md)
 - [Database Design Specification](docs/DATABASE_DESIGN_SPECIFICATION.md)
+- [Backup format v1](docs/BACKUP_FORMAT_V1.md)
 - [Storage foundation](docs/STORAGE_FOUNDATION.md)
 - [Testing foundation](docs/TESTING_FOUNDATION.md)
 - [Changelog](CHANGELOG.md)

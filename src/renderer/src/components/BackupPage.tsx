@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import ActionModal from './ActionModal'
 import BackupManagement from './BackupManagement'
 import { useState } from 'react'
 import type { BackupResult, BackupInspection, RestorePreview, RestoreResult, RestoreDisposition, BackupManagementStatus } from '../../../shared/backup'
@@ -61,18 +62,20 @@ export default function BackupPage({ management, managementError, onManagement, 
       <h2>Restore a backup</h2><p>Merge campaigns, reusable content and artwork from a trusted .jdcbak backup. Unrelated local records are preserved.</p>
       <button className="primary" disabled={disabled} onClick={() => { setRestorePrefs(false); onChooseRestore() }}>Choose Backup to Restore</button>
       {restoreBusy && <p role="status">Validating backup or restoring data. Please keep JDCM open.</p>}
-      {restoreError && <p role="alert" className="notice" style={{overflowWrap:'anywhere'}}>{restoreError}</p>}
-      {restorePreview && <div>
-        <h3>Restoration preview — validation passed</h3><p style={{overflowWrap:'anywhere'}}>{restorePreview.inspection.path}</p>
+      {restoreError && !restorePreview && <p role="alert" className="notice" style={{overflowWrap:'anywhere'}}>{restoreError}</p>}
+      {restorePreview && <ActionModal titleId="backup-restore-title" wide busy={restoreBusy} blocked={disabled} initialFocus="#backup-restore-title" onCancel={onCancelRestore}><div className="campaign-form">
+        <h2 id="backup-restore-title" tabIndex={-1}>Restoration preview — validation passed</h2><p style={{overflowWrap:'anywhere'}}>{restorePreview.inspection.path}</p>
         <div className="dashboard-stats">{(['import','update','unchanged','keep-local','conflict'] as const).map(d => <div className="panel dashboard-stat" key={d}><strong>{restorePreview.campaigns.filter(c=>c.disposition===d).length}</strong><p>{labels[d]}</p></div>)}</div>
         <h3>Campaign restoration details</h3>
         {restorePreview.campaigns.length ? <ul>{restorePreview.campaigns.map(c=><li key={c.id}>{c.name} — {labels[c.disposition]}{c.hasConflict ? ' · divergent history preserved' : ''}</li>)}</ul> : <p>No campaigns to import.</p>}
         <h3>Reusable content restoration details</h3>{restorePreview.content.length ? <ul>{restorePreview.content.map(c=><li key={c.id}>{c.name} — {labels[c.disposition]}{c.hasConflict ? ' · divergent history preserved' : ''}</li>)}</ul> : <p>No reusable content to import.</p>}
-        <p className="muted">Conflicting branches are preserved without replacing the local active revision. Conflict resolution is not yet implemented.</p>
+        <p className="muted">Conflicting branches are preserved without replacing the local active revision. Resolve conflicts using Revision History in the campaign library or Content Manager.</p>
         <p><label><input type="checkbox" checked={restorePrefs} disabled={disabled} onChange={e=>setRestorePrefs(e.target.checked)} /> Restore application theme and active campaign preference</label></p>
         <p><label><input type="checkbox" checked disabled readOnly /> Create a safety backup before restoring (required)</label></p>
-        <div className="controls wrap-controls"><button className="outline" disabled={disabled} onClick={onCancelRestore}>Cancel</button><button className="primary" disabled={disabled} onClick={()=>onRestore(restorePrefs)}>Restore Backup</button></div>
-      </div>}
+        {restoreError&&<p className="notice" role="alert">{restoreError} Close and choose the backup again before retrying.</p>}
+        {restoreBusy&&<p role="status">Restoring data. Please keep JDCM open.</p>}
+        <div className="controls wrap-controls editor-actions"><button className="outline" disabled={restoreBusy} onClick={onCancelRestore}>{restoreError?'Close':'Cancel'}</button><button className="primary" disabled={disabled||!!restoreError} onClick={()=>onRestore(restorePrefs)}>{restoreBusy?'Restoring…':'Restore Backup'}</button></div>
+      </div></ActionModal>}
       {restoreResult && <div role="status"><h3>Restoration complete</h3><ul>{(['import','update','unchanged','keep-local','conflict'] as const).map(d=><li key={d}>{labels[d]}: {restoreResult.campaigns.filter(c=>c.disposition===d).length}</li>)}</ul><h4>Reusable content</h4><ul>{(['import','update','unchanged','keep-local','conflict'] as const).map(d=><li key={d}>{labels[d]}: {restoreResult.content.filter(c=>c.disposition===d).length}</li>)}</ul><p>Safety backup saved to:</p><p style={{overflowWrap:'anywhere'}}>{restoreResult.safetyBackup.path}</p>{[...restoreResult.campaigns,...restoreResult.content].some(c=>c.hasConflict) && <p className="notice">Divergent revision histories were preserved. See the campaign library or Content Manager for conflict flags.</p>}</div>}
     </section>
   </>
