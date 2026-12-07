@@ -1,3 +1,4 @@
+import { isContentKind, validateContent, contentBody, listContent } from '../storage/content'
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createHash, randomUUID } from 'node:crypto'
 import { link, lstat, mkdir, realpath, rm } from 'node:fs/promises'
@@ -35,13 +36,13 @@ function isAncestor(ancestor: string, head: string, parents: Map<string,string[]
   while (todo.length) { const id = todo.pop()!; if (id === ancestor) return true; if (seen.has(id)) continue; seen.add(id); for (const p of parents.get(id) ?? []) todo.push(p) }
   return false
 }
-// Schema 3 supports only campaign records. Reject unknown future data instead of silently dropping it.
+// Schema 3 supports campaigns and reusable homebrew drafts. Reject unknown future data.
 function validateSource(db: DatabaseSync): void {
   const records = rows(db,'records'), scopes = rows(db,'scopes'), heads = rows(db,'record_heads'), indexes = rows(db,'record_index')
   const { revisions, ancestry } = graph(db)
   const projections = rows(db,'revision_assets'), assets = rows(db,'assets')
-  const campaignIds = new Set(records.map(r => r.record_id))
-  if (records.some(r => r.type_key !== 'campaign' || r.scope_id !== catalog) || scopes.length !== records.length + 1 || !scopes.some(s => s.scope_id === catalog && s.kind === 'catalog' && s.owner_record_id === null) || scopes.some(s => s.scope_id !== catalog && (s.kind !== 'campaign' || !campaignIds.has(s.owner_record_id))) || heads.length !== records.length || indexes.length !== records.length) throw new Error('Backup contains unsupported records or scopes.')
+  const campaignIds = new Set(records.filter(r=>r.type_key==='campaign').map(r => r.record_id))
+  if (records.some(r => (r.type_key !== 'campaign' && !isContentKind(r.type_key)) || r.scope_id !== catalog) || scopes.length !== campaignIds.size + 1 || !scopes.some(s => s.scope_id === catalog && s.kind === 'catalog' && s.owner_record_id === null) || scopes.some(s => s.scope_id !== catalog && (s.kind !== 'campaign' || !campaignIds.has(s.owner_record_id))) || heads.length !== records.length || indexes.length !== records.length) throw new Error('Backup contains unsupported records or scopes.')
   for (const r of records) requireId(r.record_id)
   for (const s of scopes) requireId(s.scope_id)
   for (const a of assets) requireId(a.asset_id)
@@ -49,9 +50,16 @@ function validateSource(db: DatabaseSync): void {
   for (const r of revisions) {
     requireId(r.revision_id); requireId(r.origin_installation_id)
     const envelope = JSON.parse(String(r.envelope_json)), c = envelope.content
+    const record=records.find(record=>record.record_id===r.record_id)
+    if (!record) throw new Error('Backup revision has no record.')
+    if (record.type_key==='campaign') {
     validateInput({name:c.name,description:c.data.description})
     if (c.data.rules_profile !== 'dnd-2024' || !['active','archived','deleted'].includes(c.lifecycle) || c.data.status !== c.lifecycle || c.visibility.mode !== 'dm_only' || !Array.isArray(c.assets) || c.assets.length>1 || c.assets.some((a: {role:string;visibility:string;asset_id:string;reference_id:string}) => a.role !== 'cover' || a.visibility !== 'dm_only' || !uuid.test(a.asset_id) || !uuid.test(a.reference_id))) throw new Error('Unsupported backup campaign revision.')
-    const contentIdentity = {type:'campaign',scope_id:catalog,schema_version:1,content:c}
+    } else {
+      const input=validateContent({kind:record.type_key,name:c.name,description:c.data.description})
+      same(c,contentBody(input),'Unsupported reusable content revision.')
+    }
+    const contentIdentity = {type:record.type_key,scope_id:catalog,schema_version:1,content:c}
     const parentIds = ancestry.get(String(r.revision_id)) ?? []
     if (!Array.isArray(envelope.parent_revision_ids)) throw new Error('Invalid backup revision parents.')
     same([...envelope.parent_revision_ids].sort(),[...parentIds].sort(),'Backup revision parents mismatch.')
@@ -83,19 +91,23 @@ function plan(local: DatabaseSync, source: DatabaseSync, inspection: RestorePrev
   for (const [id,p] of graph(source).ancestry) parents.set(id,[...new Set([...(parents.get(id) ?? []),...p])])
   const allRevisions = [...rows(local,'revisions'),...rows(source,'revisions')]
   const nonTips = new Set([...parents.values()].flat())
-  const campaigns = listCampaigns(source).map(c=>{
-    const old = localCampaigns.get(c.id), lh = localHeads.get(c.id), sh = sourceHeads.get(c.id)!
-    if (old && old.scopeId !== c.scopeId) throw new Error('Backup campaign scope collision.')
-    if (!old && localHeads.has(c.id)) throw new Error('Backup campaign identity collision.')
+  function dispositionFor(c: {id:string;name:string}) {
+    const lh = localHeads.get(c.id), sh = sourceHeads.get(c.id)!
     const disposition: RestoreDisposition = !lh ? 'import' : lh===sh ? 'unchanged' : isAncestor(lh,sh,parents) ? 'update' : isAncestor(sh,lh,parents) ? 'keep-local' : 'conflict'
     // Even an identical/older incoming head may carry additional divergent history.
     const tips = [...new Set(allRevisions.filter(r=>r.record_id===c.id).map(r=>String(r.revision_id)))].filter(id=>!nonTips.has(id))
     return {id:c.id,name:c.name,disposition,hasConflict:tips.length>1}
+  }
+  const campaigns=listCampaigns(source).map(c=>{
+    const old=localCampaigns.get(c.id)
+    if (old && old.scopeId!==c.scopeId) throw new Error('Backup campaign scope collision.')
+    return dispositionFor(c)
   })
+  const content=listContent(source).map(dispositionFor)
   // Fingerprint source checksums plus all local authoritative state, not timestamps alone.
   const state = [...tables,'record_heads','record_index'].map(t=>[t,rows(local,t).map(r=>JSON.stringify(r)).sort()])
-  const token = createHash('sha256').update(JSON.stringify([fingerprint,state,campaigns])).digest('hex')
-  return {inspection,token,campaigns}
+  const token = createHash('sha256').update(JSON.stringify([fingerprint,state,campaigns,content])).digest('hex')
+  return {inspection,token,campaigns,content}
 }
 export function previewRestore(db: DatabaseSync, root: string, path: string): Promise<RestorePreview> {
   return withInspectedBackup(root,path,async (inspection,source,_stage,fingerprint)=>plan(db,source,inspection,fingerprint))
@@ -133,7 +145,7 @@ export function restoreBackup(db: DatabaseSync, root: string, path: string, toke
       db.exec('BEGIN IMMEDIATE')
       try {
         for (const table of tables) insertRows(db,source,table)
-        for (const c of preview.campaigns) if (c.disposition==='import' || c.disposition==='update') {
+        for (const c of [...preview.campaigns,...preview.content]) if (c.disposition==='import' || c.disposition==='update') {
           const head = source.prepare('SELECT revision_id FROM record_heads WHERE record_id=?').get(c.id)!
           db.prepare('INSERT INTO record_heads VALUES (?,?) ON CONFLICT(record_id) DO UPDATE SET revision_id=excluded.revision_id').run(c.id,head.revision_id as string)
           const index = source.prepare('SELECT * FROM record_index WHERE record_id=?').get(c.id)!
@@ -145,7 +157,7 @@ export function restoreBackup(db: DatabaseSync, root: string, path: string, toke
         const library = listCampaigns(db)
         db.exec('COMMIT'); committed=true
         const restoredPrefs = restorePreferences ? {...inspection.preferences,activeCampaignId: library.some(c=>c.id===inspection.preferences.activeCampaignId && c.status==='active') ? inspection.preferences.activeCampaignId : null} : null
-        return {campaigns:preview.campaigns,safetyBackup,preferences:restoredPrefs,library}
+        return {campaigns:preview.campaigns,content:preview.content,safetyBackup,preferences:restoredPrefs,library}
       } catch (e) { db.exec('ROLLBACK'); throw e }
     } finally {
       if (!committed) for (const file of published) await rm(file,{force:true}).catch(()=>{})

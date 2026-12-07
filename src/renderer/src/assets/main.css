@@ -117,3 +117,8 @@ footer span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .purge-confirmation { display:grid; gap:8px; margin:16px 0; font-weight:600; }
 .purge-confirmation input { width:100%; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:10px; }
 .purge-confirmation input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+
+/* Reusable content editor */
+.content-fields { display: grid; gap: 12px; margin-bottom: 16px; }
+.content-fields label { display: grid; gap: 6px; }
+.content-fields textarea { resize: vertical; }

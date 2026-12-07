@@ -1,9 +1,12 @@
+import type { ContentInput } from '../shared/content'
 import { contextBridge, ipcRenderer } from 'electron'
 import type { CampaignSettingsInput, BannerChange, CampaignAction, CampaignStatus } from '../shared/campaign'
 
 import type { BackupPreferences, BackupSettings } from '../shared/backup'
 
 contextBridge.exposeInMainWorld('jdcm', {
+  listContent: () => ipcRenderer.invoke('jdcm:list-content'),
+  saveContent: (input: ContentInput, existing?: {id:string;revisionId:string}) => ipcRenderer.invoke('jdcm:save-content', input, existing),
   previewRestore: (historyId?: string) => ipcRenderer.invoke('jdcm:preview-restore', historyId),
   backupPreferences: (prefs: BackupPreferences) => ipcRenderer.invoke('jdcm:backup-preferences', prefs),
   backupManagement: () => ipcRenderer.invoke('jdcm:backup-management'),

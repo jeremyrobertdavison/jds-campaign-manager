@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { randomUUID } from 'node:crypto'
+import type { DatabaseSync } from 'node:sqlite'
+import { canonical, hash, validateInput } from './campaigns'
+import { contentKinds, type ContentInput, type ContentKind, type ContentRecord } from '../../shared/content'
+const catalog = '00000000-0000-4000-8000-000000000001'
+export function isContentKind(kind: unknown): kind is ContentKind { return contentKinds.some(k => k === kind) }
+export function validateContent(raw: unknown): ContentInput {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid content details.')
+  const {kind,name,description} = raw as Record<string,unknown>
+  if (!isContentKind(kind) || Object.keys(raw).some(k => !['kind','name','description'].includes(k))) throw new Error('Invalid content category or details.')
+  const input = validateInput({name,description})
+  return {kind,name:input.name.trim(),description:input.description}
+}
+export function contentBody(input: ContentInput) {
+  return {name:input.name,lifecycle:'active',visibility:{mode:'dm_only'},source:{kind:'homebrew',license:null},tags:[],aliases:[],data:{format:'draft-v1',description:input.description,rules_profile:'dnd-2024'},links:[],assets:[]}
+}
+export function listContent(db: DatabaseSync): ContentRecord[] {
+  return db.prepare(`SELECT r.record_id AS id,r.type_key AS kind,r.created_at AS createdAt,v.revision_id AS revisionId,v.created_at AS updatedAt,v.envelope_json AS envelope,
+    (SELECT count(*) FROM revisions tip WHERE tip.record_id=r.record_id AND NOT EXISTS (SELECT 1 FROM revision_parents p WHERE p.parent_revision_id=tip.revision_id)) AS tips
+    FROM records r JOIN record_heads h ON h.record_id=r.record_id JOIN revisions v ON v.revision_id=h.revision_id AND v.record_id=r.record_id
+    WHERE r.scope_id=? AND r.type_key IN ('creature','spell','item','feat') ORDER BY r.record_id`).all(catalog).map(row => {
+    const envelope=JSON.parse(String(row.envelope)), c=envelope.content
+    const input=validateContent({kind:row.kind,name:c.name,description:c.data.description})
+    if (envelope.schema_version!==1 || canonical(c)!==canonical(contentBody(input))) throw new Error('Unsupported reusable content record.')
+    return {...input,id:String(row.id),revisionId:String(row.revisionId),createdAt:String(row.createdAt),updatedAt:String(row.updatedAt),hasRevisionConflict:Number(row.tips)>1}
+  })
+}
+export function saveContent(db: DatabaseSync, raw: unknown, existing?: unknown): ContentRecord {
+  const input=validateContent(raw)
+  let expected: {id:string;revisionId:string} | undefined
+  if (existing!==undefined) {
+    if (!existing || typeof existing!=='object' || Array.isArray(existing)) throw new Error('Invalid content identity.')
+    const {id,revisionId}=existing as Record<string,unknown>
+    if (typeof id!=='string' || typeof revisionId!=='string' || Object.keys(existing).some(k=>k!=='id'&&k!=='revisionId')) throw new Error('Invalid content identity.')
+    expected={id,revisionId}
+  }
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const old=expected ? listContent(db).find(r=>r.id===expected!.id) : undefined
+    if (expected && (!old || old.revisionId!==expected.revisionId || old.kind!==input.kind)) throw new Error('Content changed or is unavailable. Reload before editing.')
+    if (old && old.name===input.name && old.description===input.description) { db.exec('COMMIT'); return old }
+    const id=old?.id??randomUUID(), revisionId=randomUUID(), now=new Date().toISOString()
+    const origin=db.prepare('SELECT installation_id FROM installation WHERE singleton=1').get()?.installation_id
+    if(typeof origin!=='string') throw new Error('Installation metadata unavailable.')
+    const sequence=old ? Number(db.prepare('SELECT sequence_hint FROM revisions WHERE revision_id=?').get(old.revisionId)?.sequence_hint)+1 : 1
+    const identity={type:input.kind,scope_id:catalog,schema_version:1,content:contentBody(input)}
+    const contentHash=hash(identity), rev={...identity,record_id:id,revision_id:revisionId,parent_revision_ids:old?[old.revisionId]:[],hash_version:1,origin_installation_id:origin,created_at:now,sequence_hint:sequence,content_hash:contentHash}
+    const revisionHash=hash(rev)
+    if(!old) db.prepare('INSERT INTO records VALUES (?,?,?,?)').run(id,input.kind,catalog,now)
+    db.prepare('INSERT INTO revisions(revision_id,record_id,record_schema_version,hash_version,content_hash,revision_hash,origin_installation_id,created_at,sequence_hint,envelope_json) VALUES (?,?,1,1,?,?,?,?,?,?)').run(revisionId,id,contentHash,revisionHash,origin,now,sequence,canonical({...rev,revision_hash:revisionHash}))
+    if(old) db.prepare('INSERT INTO revision_parents VALUES (?,?,?)').run(id,revisionId,old.revisionId)
+    db.prepare('INSERT INTO record_heads VALUES (?,?) ON CONFLICT(record_id) DO UPDATE SET revision_id=excluded.revision_id').run(id,revisionId)
+    db.prepare(`INSERT INTO record_index(record_id,revision_id,name,sort_name,lifecycle,visibility) VALUES (?,?,?,?,'active','dm_only') ON CONFLICT(record_id) DO UPDATE SET revision_id=excluded.revision_id,name=excluded.name,sort_name=excluded.sort_name`).run(id,revisionId,input.name,input.name.toLowerCase())
+    const saved=listContent(db).find(r=>r.id===id)!
+    db.exec('COMMIT'); return saved
+  } catch(e) { db.exec('ROLLBACK'); throw e }
+}

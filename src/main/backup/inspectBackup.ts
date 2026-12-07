@@ -1,3 +1,4 @@
+import { listContent } from '../storage/content'
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createHash } from 'node:crypto'
 import { mkdtemp, open, rm } from 'node:fs/promises'
@@ -96,7 +97,7 @@ export async function withInspectedBackup<T>(root: string, path: string, action:
         if (preferences.activeCampaignId && !campaigns.some(c => c.id === preferences.activeCampaignId && c.status === 'active')) throw new Error('Invalid active campaign preference in backup.')
         const revisionCount = Number(copy.prepare('SELECT count(*) AS n FROM revisions').get()?.n)
         equal(manifest.counts, { campaigns: campaigns.length, records: records.length, revisions: revisionCount, blobs: assets.length }, 'counts')
-        return await action({ path, archiveId: manifest.archiveId, createdAt: manifest.createdAt, appVersion: source.appVersion, installationId: source.installationId, schemaVersion: migrations.length, byteCount: reader.byteCount, recordCount: records.length, revisionCount, blobCount: assets.length, preferences, campaigns }, copy, stage, checksumData.digest.sha256)
+        return await action({ path, archiveId: manifest.archiveId, createdAt: manifest.createdAt, appVersion: source.appVersion, installationId: source.installationId, schemaVersion: migrations.length, byteCount: reader.byteCount, recordCount: records.length, revisionCount, blobCount: assets.length, preferences, campaigns, content: listContent(copy).map(({id,name,kind})=>({id,name,kind})) }, copy, stage, checksumData.digest.sha256)
       } finally { copy.close() }
     } finally { reference.close() }
   } finally { try { await reader.close() } finally { if (stage) await rm(stage, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => { /* Never report a committed merge as failed because staging cleanup was blocked. */ }) } }

@@ -1,3 +1,4 @@
+import type { ContentInput, ContentRecord } from '../shared/content'
 import type { BackupPreferences, BackupResult, BackupInspection, RestorePreview, RestoreResult, BackupSettings, BackupManagementStatus } from '../shared/backup'
 import type { CampaignSettingsInput, CampaignSummary, CampaignActivity, BannerChange, BannerDraft, CampaignAction, CampaignStatus, CampaignPurgeResult } from '../shared/campaign'
 
@@ -19,6 +20,8 @@ export interface StorageInfo {
 declare global {
   interface Window {
     jdcm: {
+      listContent: () => Promise<ContentRecord[]>
+      saveContent: (input: ContentInput, existing?: {id:string;revisionId:string}) => Promise<ContentRecord>
       previewRestore: (historyId?: string) => Promise<RestorePreview | null>
       backupPreferences: (prefs: BackupPreferences) => Promise<void>
       backupManagement: () => Promise<BackupManagementStatus>

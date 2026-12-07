@@ -1,3 +1,4 @@
+import { listContent, saveContent } from './storage/content'
 import { app, BrowserWindow, ipcMain, session, dialog, shell } from 'electron'
 import { join } from 'node:path'
 import type { IpcMainInvokeEvent } from 'electron'
@@ -236,6 +237,9 @@ void app.whenReady().then(async () => {
     } finally { inspectionInProgress=false }
   })
   ipcMain.handle('jdcm:show-managed-backup', (event,id:unknown) => { validateSender(event); const m=requireManager(); shell.showItemInFolder(m.get(id).path) })
+
+  ipcMain.handle('jdcm:list-content', event => { validateSender(event); if (!storage) throw new Error('Storage unavailable'); return listContent(storage.db) })
+  ipcMain.handle('jdcm:save-content', (event, raw: unknown, existing?: unknown) => { validateSender(event); requireWritableStorage(); if (!storage) throw new Error('Storage unavailable'); return saveContent(storage.db,raw,existing) })
 
   ipcMain.handle('jdcm:list-campaigns', (event) => {
     validateSender(event)

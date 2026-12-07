@@ -28,6 +28,7 @@ export interface BackupInspection {
   revisionCount: number
   blobCount: number
   preferences: BackupPreferences
+  content: { id: string; name: string; kind: import('./content').ContentKind }[]
   campaigns: { id: string; name: string; status: 'active' | 'archived' | 'deleted' }[]
 }
 
@@ -36,9 +37,11 @@ export interface RestorePreview {
   inspection: BackupInspection
   token: string
   campaigns: { id: string; name: string; disposition: RestoreDisposition; hasConflict: boolean }[]
+  content: { id: string; name: string; disposition: RestoreDisposition; hasConflict: boolean }[]
 }
 export interface RestoreResult {
   campaigns: RestorePreview['campaigns']
+  content: RestorePreview['content']
   safetyBackup: BackupResult
   preferences: BackupPreferences | null
   library: import('./campaign').CampaignSummary[]
