@@ -63,7 +63,7 @@ it('creates a valid ZIP containing all campaign states, revisions, historical as
   assert.equal(result.campaignCount, 3); assert.equal(result.revisionCount, 6); assert.equal(result.blobCount, 1)
   assert.equal(result.sha256, sha(readFileSync(output)))
   const zip = readZip(output), manifest = JSON.parse(zip.get('manifest.json')!.toString())
-  assert.equal(manifest.archiveId, result.archiveId); assert.equal(manifest.formatKind, 'jdcbak'); assert.equal(manifest.databaseSchemaVersion, 3)
+  assert.equal(manifest.archiveId, result.archiveId); assert.equal(manifest.formatKind, 'jdcbak'); assert.equal(manifest.databaseSchemaVersion, 4)
   assert.deepEqual(manifest.recordIndex.map((r: { lifecycle: string }) => r.lifecycle).sort(), ['active','archived','deleted'])
   assert.deepEqual(JSON.parse(zip.get('preferences.json')!.toString()), { theme: 'light', activeCampaignId: a.id })
   assert.equal(zip.size, 5)
@@ -161,7 +161,7 @@ it('rejects unsupported schema and forged inventory even when checksums are reca
   const entries = readZip(output), manifest = JSON.parse(entries.get('manifest.json')!.toString())
   manifest.databaseSchemaVersion = 999; entries.set('manifest.json',Buffer.from(JSON.stringify(manifest))); regenerateChecksums(entries)
   const newer = output+'.newer.jdcbak'; await rewriteZip(newer,entries); await assert.rejects(inspectBackup(root,newer),/schema version/)
-  manifest.databaseSchemaVersion = 3; manifest.counts.campaigns = 5; entries.set('manifest.json',Buffer.from(JSON.stringify(manifest))); regenerateChecksums(entries)
+  manifest.databaseSchemaVersion = 4; manifest.counts.campaigns = 5; entries.set('manifest.json',Buffer.from(JSON.stringify(manifest))); regenerateChecksums(entries)
   const forged = output+'.forged.jdcbak'; await rewriteZip(forged,entries); await assert.rejects(inspectBackup(root,forged),/counts/)
 }))
 it('rejects unexpected archive paths before extracting anything', async () => fixture(async (db,root,output) => {

@@ -1,3 +1,4 @@
+import type { PackageInput, PackageMetadata, PackagePreview } from '../shared/packages'
 import type { ContentInput, ContentRecord } from '../shared/content'
 import type { CampaignArchivePreview, BackupPreferences, BackupResult, BackupInspection, RestorePreview, RestoreResult, BackupSettings, BackupManagementStatus } from '../shared/backup'
 import type { CampaignSettingsInput, CampaignSummary, CampaignActivity, BannerChange, BannerDraft, CampaignAction, CampaignStatus, CampaignPurgeResult } from '../shared/campaign'
@@ -23,6 +24,10 @@ declare global {
       exportCampaign: (id:string) => Promise<BackupResult | null>
       previewCampaignImport: () => Promise<CampaignArchivePreview | null>
       importCampaign: (token:string,prefs:BackupPreferences,mode:'merge'|'copy',name:string) => Promise<RestoreResult>
+      listAuthoredPackages: () => Promise<PackageMetadata[]>
+      exportContentPackage: (input:PackageInput,ids:string[]) => Promise<(BackupResult & {metadata:PackageMetadata}) | null>
+      previewContentPackage: () => Promise<PackagePreview | null>
+      importContentPackage: (token:string,prefs:BackupPreferences,ids:string[]) => Promise<RestoreResult>
       listContent: () => Promise<ContentRecord[]>
       saveContent: (input: ContentInput, existing?: {id:string;revisionId:string}) => Promise<ContentRecord>
       previewRestore: (historyId?: string) => Promise<RestorePreview | null>

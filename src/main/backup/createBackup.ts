@@ -6,8 +6,9 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { backup, DatabaseSync } from 'node:sqlite'
 import type { BackupPreferences, BackupResult } from '../../shared/backup'
 import { ZipWriter, type EntryDigest } from './zipWriter'
-import { writeCampaignSnapshot } from './campaignSnapshot'
+import { createContentSnapshot, writeCampaignSnapshot } from './campaignSnapshot'
 
+import type { PackageMetadata } from '../../shared/packages'
 function within(parent: string, child: string): boolean {
   const path = relative(parent, child)
   return path === '' || (!isAbsolute(path) && path !== '..' && !path.startsWith(`..${sep}`))
@@ -29,13 +30,13 @@ async function fileHash(path: string): Promise<string> {
 }
 
 // Caller must exclude all live database and artwork mutations until completion.
-export async function createBackup(db: DatabaseSync, root: string, destination: string, appVersion: string, rawPreferences: unknown, campaignId?: string): Promise<BackupResult> {
-  const kind = campaignId === undefined ? 'jdcbak' : 'jdccmp'
-  const preferences = parseBackupPreferences(campaignId === undefined ? rawPreferences : {theme:'dark',activeCampaignId:null})
+export async function createBackup(db: DatabaseSync, root: string, destination: string, appVersion: string, rawPreferences: unknown, campaignId?: string, pack?: {metadata:PackageMetadata; ids:string[]}): Promise<BackupResult> {
+  const kind = pack ? 'jdcpak' : campaignId === undefined ? 'jdcbak' : 'jdccmp'
+  const preferences = parseBackupPreferences(kind === 'jdcbak' ? rawPreferences : {theme:'dark',activeCampaignId:null})
   if (!destination.toLowerCase().endsWith(`.${kind}`)) throw new Error(`Choose a .${kind} filename.`)
   const rootPath = await realpath(root), parent = await realpath(dirname(resolve(destination)))
   const backupRoot = await realpath(join(rootPath, 'backups'))
-  if (within(rootPath, parent) && !within(backupRoot, parent) && !(kind === 'jdccmp' && within(await realpath(join(rootPath,'exports')), parent))) throw new Error(kind === 'jdccmp' ? 'Choose the exports folder, backups folder or a location outside JDCM’s data directory.' : 'Choose the backups folder or a location outside JDCM’s data directory.')
+  if (within(rootPath, parent) && !within(backupRoot, parent) && !(kind !== 'jdcbak' && within(await realpath(join(rootPath,'exports')), parent))) throw new Error(kind !== 'jdcbak' ? 'Choose the exports folder, backups folder or a location outside JDCM’s data directory.' : 'Choose the backups folder or a location outside JDCM’s data directory.')
   const target = join(parent, basename(destination))
   await absent(target)
   const archiveId = randomUUID(), createdAt = new Date().toISOString()
@@ -45,7 +46,8 @@ export async function createBackup(db: DatabaseSync, root: string, destination: 
   let ownsTemporary = false
   try {
     const snapshot = join(stage, 'jdcm.sqlite')
-    if (campaignId === undefined) await backup(db, snapshot)
+    if (pack) createContentSnapshot(db,pack.ids,snapshot).close()
+    else if (campaignId === undefined) await backup(db, snapshot)
     else writeCampaignSnapshot(db, snapshot, campaignId)
     const copy = new DatabaseSync(snapshot, { readOnly: true, allowExtension: false })
     let metadata: { installationId: string; schemaVersion: number; records: { id: string; type: string; scopeId: string; revisionId: string | null; lifecycle: string | null }[]; revisions: number; assets: { sha256: string; size: number; mediaType: string }[] }
@@ -80,13 +82,14 @@ export async function createBackup(db: DatabaseSync, root: string, destination: 
     const campaignCount = metadata.records.filter(r => r.type === 'campaign').length
     const manifest = {
       formatKind: kind, formatVersion: 1, archiveId, createdAt,
+      ...(pack ? {package:pack.metadata} : {}),
       source: { application: 'JDCM', appVersion, installationId: metadata.installationId },
       databaseSchemaVersion: metadata.schemaVersion, rulesProfile: 'dnd-2024',
       recordSchemaCompatibility: 'See record_schema_version in database revisions',
       dependencyIndex: [], recordIndex: metadata.records, assetIndex: assets,
       counts: { campaigns: campaignCount, records: metadata.records.length, revisions: metadata.revisions, blobs: assets.length },
       attribution: 'Original record envelopes and asset provenance are preserved in the database; no rights are granted by this archive.',
-      recovery: { database: 'database/jdcm.sqlite', preferences: 'preferences.json', assets: 'assets/blobs/', mode: campaignId === undefined ? 'portable-snapshot' : 'campaign-snapshot' },
+      recovery: { database: 'database/jdcm.sqlite', preferences: 'preferences.json', assets: 'assets/blobs/', mode: pack ? 'content-snapshot' : campaignId === undefined ? 'portable-snapshot' : 'campaign-snapshot' },
       entries
     }
     entries.push(await zip.addBytes('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2) + '\n')))

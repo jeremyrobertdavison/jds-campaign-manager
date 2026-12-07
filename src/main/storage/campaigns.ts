@@ -162,7 +162,7 @@ export function changeCampaignStatus(db: DatabaseSync, id: unknown, action: unkn
 }
 
 // Explicit, local-only destruction. Ordinary archive/delete/restore still create immutable revisions.
-// Schema 3 has no campaign-scoped content yet. Refuse nonempty scopes or newer schemas until
+// Schema 4 has no campaign-scoped content yet. Refuse nonempty scopes or newer schemas until
 // their dependencies are deliberately supported by the purge implementation.
 export function purgeCampaign(db: DatabaseSync, root: string, id: unknown, confirmation: unknown): CampaignPurgeResult {
   if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error('Invalid campaign identity.')
@@ -170,7 +170,7 @@ export function purgeCampaign(db: DatabaseSync, root: string, id: unknown, confi
   const orphanHashes = new Set<string>()
   db.exec('BEGIN IMMEDIATE')
   try {
-    if (db.prepare('PRAGMA user_version').get()?.user_version !== 3) throw new Error('Unsupported purge schema.')
+    if (db.prepare('PRAGMA user_version').get()?.user_version !== 4) throw new Error('Unsupported purge schema.')
     const row = db.prepare(`SELECT s.scope_id FROM records r
       JOIN scopes s ON s.owner_record_id=r.record_id AND s.kind='campaign'
       JOIN record_heads h ON h.record_id=r.record_id JOIN revisions v ON v.record_id=r.record_id AND v.revision_id=h.revision_id

@@ -9,15 +9,17 @@ import { isDeepStrictEqual } from 'node:util'
 import { hash, canonical, validateInput, listCampaigns } from '../storage/campaigns'
 import { createBackup } from './createBackup'
 import { withInspectedBackup } from './inspectBackup'
-import { createCampaignCopy, type ArchiveKind } from './campaignSnapshot'
+import { createCampaignCopy, createContentSnapshot, type ArchiveKind } from './campaignSnapshot'
 import type { CampaignArchivePreview } from '../../shared/backup'
 import type { BackupPreferences, BackupResult, RestorePreview, RestoreResult, RestoreDisposition } from '../../shared/backup'
 
+import { validateMembership, validateSelection } from '../storage/packages'
+import type { PackagePreview } from '../../shared/packages'
 type Row = Record<string, SQLOutputValue>
 const catalog = '00000000-0000-4000-8000-000000000001'
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const tables = ['records','scopes','asset_blobs','assets','revisions','revision_parents','revision_assets'] as const
-const keys = { records:['record_id'], scopes:['scope_id'], asset_blobs:['sha256'], assets:['asset_id'], revisions:['revision_id'], revision_parents:['child_revision_id','parent_revision_id'], revision_assets:['revision_id','reference_id'] } as const
+const tables = ['records','scopes','asset_blobs','assets','revisions','revision_parents','revision_assets','package_membership'] as const
+const keys = { records:['record_id'], scopes:['scope_id'], asset_blobs:['sha256'], assets:['asset_id'], revisions:['revision_id'], revision_parents:['child_revision_id','parent_revision_id'], revision_assets:['revision_id','reference_id'], package_membership:['record_id','package_id','package_version'] } as const
 const rows = (db: DatabaseSync, table: string): Row[] => db.prepare(`SELECT * FROM ${table}`).all()
 const key = (row: Row, columns: readonly string[]): string => JSON.stringify(columns.map(c => row[c]))
 function same(a: unknown,b: unknown,message: string): void { if (!isDeepStrictEqual(a,b)) throw new Error(message) }
@@ -38,8 +40,9 @@ function isAncestor(ancestor: string, head: string, parents: Map<string,string[]
   while (todo.length) { const id = todo.pop()!; if (id === ancestor) return true; if (seen.has(id)) continue; seen.add(id); for (const p of parents.get(id) ?? []) todo.push(p) }
   return false
 }
-// Schema 3 supports campaigns and reusable homebrew drafts. Reject unknown future data.
+// Schema 4 supports campaigns, reusable homebrew drafts and package provenance. Reject unknown future data.
 function validateSource(db: DatabaseSync): void {
+  validateMembership(db)
   const records = rows(db,'records'), scopes = rows(db,'scopes'), heads = rows(db,'record_heads'), indexes = rows(db,'record_index')
   const { revisions, ancestry } = graph(db)
   const projections = rows(db,'revision_assets'), assets = rows(db,'assets')
@@ -86,6 +89,12 @@ function plan(local: DatabaseSync, source: DatabaseSync, inspection: RestorePrev
     const existing = new Map(rows(local,table).map(r=>[key(r,keys[table]),r]))
     for (const row of rows(source,table)) { const old = existing.get(key(row,keys[table])); if (old) same(old,row,`Backup identity collision in ${table}.`) }
   }
+  const packageVersions=new Map<string,string>(), publishers=new Map<string,string>()
+  for(const row of [...rows(local,'package_membership'),...rows(source,'package_membership')]) {
+    const k=JSON.stringify([row.package_id,row.package_version]), encoded=String(row.metadata_json), publisher=JSON.parse(encoded).publisherInstallationId
+    if ((packageVersions.has(k)&&packageVersions.get(k)!==encoded)||(publishers.has(String(row.package_id))&&publishers.get(String(row.package_id))!==publisher)) throw new Error('Package provenance collision.')
+    packageVersions.set(k,encoded);publishers.set(String(row.package_id),publisher)
+  }
   const localCampaigns = new Map(listCampaigns(local).map(c=>[c.id,c]))
   const localHeads = new Map(rows(local,'record_heads').map(r=>[String(r.record_id),String(r.revision_id)]))
   const sourceHeads = new Map(rows(source,'record_heads').map(r=>[String(r.record_id),String(r.revision_id)]))
@@ -127,6 +136,9 @@ export function previewCampaignImport(db: DatabaseSync, root: string, path: stri
     return {...preview,campaign,bannerDataUrl}
   },true,'jdccmp')
 }
+export function previewPackageImport(db:DatabaseSync,root:string,path:string):Promise<PackagePreview> {
+  return withInspectedBackup(root,path,async(inspection,source,_stage,fingerprint)=>({...plan(db,source,inspection,fingerprint),metadata:inspection.packageMetadata!}),false,'jdcpak')
+}
 function insertRows(db: DatabaseSync, source: DatabaseSync, table: typeof tables[number]): void {
   const present = new Set(rows(db,table).map(r=>key(r,keys[table])))
   for (const row of rows(source,table)) {
@@ -147,12 +159,12 @@ async function ensureBlob(root: string, stage: string, row: Row, published: stri
   if (createHash('sha256').update(bytes).digest('hex')!==hash || detectBannerType(bytes)!==row.media_type) throw new Error('Local artwork failed SHA-256 or media type verification.')
 }
 // Caller holds the exclusive write gate throughout preview revalidation, safety backup and merge.
-export function restoreBackup(db: DatabaseSync, root: string, path: string, token: string, version: string, preferences: BackupPreferences, restorePreferences: boolean, onSafetyBackup?: (result: BackupResult) => void, kind: ArchiveKind = 'jdcbak', copyName?: string): Promise<RestoreResult> {
+export function restoreBackup(db: DatabaseSync, root: string, path: string, token: string, version: string, preferences: BackupPreferences, restorePreferences: boolean, onSafetyBackup?: (result: BackupResult) => void, kind: ArchiveKind = 'jdcbak', copyName?: string, selectedIds?: unknown): Promise<RestoreResult> {
   return withInspectedBackup(root,path,async (inspection,source,stage,fingerprint)=>{
     const original = plan(db,source,inspection,fingerprint)
     if (original.token!==token) throw new Error('Backup or local campaigns changed. Preview the restoration again.')
     if (copyName !== undefined && kind !== 'jdccmp') throw new Error('Copy is only available for campaign archives.')
-    const copied = copyName === undefined ? undefined : createCampaignCopy(source,db,original.campaigns[0].id,copyName)
+    const copied = kind==='jdcpak' ? createContentSnapshot(source,validateSelection(source,selectedIds)) : copyName === undefined ? undefined : createCampaignCopy(source,db,original.campaigns[0].id,copyName)
     try {
       if (copied) source = copied
       const preview = copied ? plan(db,source,inspection,fingerprint) : original

@@ -5,7 +5,7 @@ import { migrations } from '../storage/database'
 import { canonical, hash, listCampaigns, validateInput } from '../storage/campaigns'
 
 const catalog = '00000000-0000-4000-8000-000000000001'
-export type ArchiveKind = 'jdcbak' | 'jdccmp'
+export type ArchiveKind = 'jdcbak' | 'jdccmp' | 'jdcpak'
 type Row = Record<string, SQLOutputValue>
 function insert(db: DatabaseSync, table: string, row: Row): void {
   const columns = Object.keys(row)
@@ -95,4 +95,21 @@ export function createCampaignCopy(source: DatabaseSync, local: DatabaseSync, id
     } catch(error) { target.exec('ROLLBACK'); throw error }
     return target
   } catch(error) { target.close(); throw error }
+}
+
+// Only selected reusable drafts and their revisions/provenance enter this fresh database.
+export function createContentSnapshot(source: DatabaseSync, ids: string[], destination = ':memory:'): DatabaseSync {
+  const target = new DatabaseSync(destination,{allowExtension:false})
+  try {
+    initialize(source,target)
+    target.exec('BEGIN IMMEDIATE')
+    try {
+      for (const id of ids) {
+        if (source.prepare('SELECT 1 FROM revision_assets a JOIN revisions v ON v.revision_id=a.revision_id WHERE v.record_id=?').get(id)) throw new Error('Content artwork is not yet supported.')
+        for (const table of ['records','revisions','revision_parents','record_heads','record_index','package_membership']) copyRows(source,target,table,'WHERE record_id=?',id)
+      }
+      verify(target); target.exec('COMMIT')
+    } catch(e) {target.exec('ROLLBACK');throw e}
+    return target
+  } catch(e) {target.close();throw e}
 }

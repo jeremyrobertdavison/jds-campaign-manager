@@ -5,7 +5,8 @@ import { mkdtemp, open, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { isDeepStrictEqual } from 'node:util'
-import { migrations } from '../storage/database'
+import { migrate, migrations } from '../storage/database'
+import { validateMetadata, validateMembership } from '../storage/packages'
 import { listCampaigns } from '../storage/campaigns'
 import { parseBackupPreferences } from './createBackup'
 import { ZipReader } from './zipReader'
@@ -34,7 +35,8 @@ export async function withInspectedBackup<T>(root: string, path: string, action:
     const manifestData = await reader.metadata('manifest.json'), checksumData = await reader.metadata('checksums.sha256'), preferenceData = await reader.metadata('preferences.json')
     const manifest = object(JSON.parse(manifestData.bytes.toString('utf8')))
     if (manifest.formatKind !== kind || manifest.formatVersion !== 1) throw new Error('Unsupported backup format version.')
-    if (manifest.databaseSchemaVersion !== migrations.length) throw new Error('Unsupported backup database schema version. Use a compatible JDCM release.')
+    const archiveSchema = manifest.databaseSchemaVersion
+    if (archiveSchema !== migrations.length && (archiveSchema !== 3 || kind === 'jdcpak')) throw new Error('Unsupported backup database schema version. Use a compatible JDCM release.')
     const source = object(manifest.source)
     if (source.application !== 'JDCM' || typeof source.appVersion !== 'string' || source.appVersion.length > 100 || typeof source.installationId !== 'string' || !uuid.test(source.installationId) || typeof manifest.archiveId !== 'string' || !uuid.test(manifest.archiveId) || typeof manifest.createdAt !== 'string' || !Number.isFinite(Date.parse(manifest.createdAt)) || manifest.rulesProfile !== 'dnd-2024') throw new Error('Invalid backup source metadata.')
     const preferences = parseBackupPreferences(JSON.parse(preferenceData.bytes.toString('utf8')))
@@ -72,17 +74,17 @@ export async function withInspectedBackup<T>(root: string, path: string, action:
     await reader.unchanged()
     const reference = new DatabaseSync(':memory:', { allowExtension: false })
     try {
-      for (const migration of migrations) reference.exec(migration.sql)
+      for (const migration of migrations.slice(0,Number(archiveSchema))) reference.exec(migration.sql)
       const copy = new DatabaseSync(snapshot, { readOnly: true, allowExtension: false })
       try {
         copy.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA foreign_keys=ON;')
         equal(schema(copy), schema(reference), 'schema definition')
-        equal(copy.prepare('PRAGMA user_version').get()?.user_version, migrations.length, 'schema version')
-        equal(copy.prepare('SELECT version,migration_hash FROM schema_migrations ORDER BY version').all().map(r => [r.version, r.migration_hash]), migrations.map(m => [m.version, createHash('sha256').update(m.sql.replace(/\r\n/g, '\n')).digest('hex')]), 'migration ledger')
+        equal(copy.prepare('PRAGMA user_version').get()?.user_version, archiveSchema, 'schema version')
+        equal(copy.prepare('SELECT version,migration_hash FROM schema_migrations ORDER BY version').all().map(r => [r.version, r.migration_hash]), migrations.slice(0,Number(archiveSchema)).map(m => [m.version, createHash('sha256').update(m.sql.replace(/\r\n/g, '\n')).digest('hex')]), 'migration ledger')
         const integrity = copy.prepare('PRAGMA integrity_check').all()
         if (integrity.length !== 1 || integrity[0].integrity_check !== 'ok' || copy.prepare('PRAGMA foreign_key_check').all().length) throw new Error('Backup database integrity verification failed.')
         const identity = copy.prepare('SELECT installation_id,schema_version FROM installation WHERE singleton=1').get()
-        equal(identity?.installation_id, source.installationId, 'source identity'); equal(identity?.schema_version, migrations.length, 'installation schema')
+        equal(identity?.installation_id, source.installationId, 'source identity'); equal(identity?.schema_version, archiveSchema, 'installation schema')
         const records = copy.prepare('SELECT r.record_id,r.type_key,r.scope_id,h.revision_id,i.lifecycle FROM records r LEFT JOIN record_heads h ON h.record_id=r.record_id LEFT JOIN record_index i ON i.record_id=r.record_id ORDER BY r.record_id').all().map(r => ({ id: String(r.record_id), type: String(r.type_key), scopeId: String(r.scope_id), revisionId: r.revision_id === null ? null : String(r.revision_id), lifecycle: r.lifecycle === null ? null : String(r.lifecycle) }))
         equal(manifest.recordIndex, records, 'record inventory')
         const assets = copy.prepare('SELECT sha256,byte_count,media_type FROM asset_blobs ORDER BY sha256').all().map(r => {
@@ -101,9 +103,23 @@ export async function withInspectedBackup<T>(root: string, path: string, action:
           requireStandaloneCampaign(copy,campaigns[0].id)
           if (copy.prepare('SELECT 1 FROM assets a WHERE a.derived_from_asset_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM revision_assets ra WHERE ra.asset_id=a.asset_id)').get() || copy.prepare('SELECT 1 FROM asset_blobs b WHERE NOT EXISTS (SELECT 1 FROM assets a WHERE a.blob_sha256=b.sha256)').get()) throw new Error('Campaign archive contains unrelated or unsupported artwork.')
         }
+        const packageMetadata = kind==='jdcpak' ? validateMetadata(manifest.package) : undefined
+        if (archiveSchema===migrations.length) validateMembership(copy)
+        if (packageMetadata) {
+          const contents=listContent(copy)
+          if (!contents.length || records.length!==contents.length || campaigns.length || assets.length || preferences.activeCampaignId!==null || packageMetadata.publisherInstallationId!==source.installationId) throw new Error('Package contains unrelated or unsupported data.')
+          for(const c of contents) if(!c.packages?.some(p=>isDeepStrictEqual(p,packageMetadata))) throw new Error('Package provenance does not match manifest.')
+        }
         const revisionCount = Number(copy.prepare('SELECT count(*) AS n FROM revisions').get()?.n)
         equal(manifest.counts, { campaigns: campaigns.length, records: records.length, revisions: revisionCount, blobs: assets.length }, 'counts')
-        return await action({ path, archiveId: manifest.archiveId, createdAt: manifest.createdAt, appVersion: source.appVersion, installationId: source.installationId, schemaVersion: migrations.length, byteCount: reader.byteCount, recordCount: records.length, revisionCount, blobCount: assets.length, preferences, campaigns, content: listContent(copy).map(({id,name,kind})=>({id,name,kind})) }, copy, stage, checksumData.digest.sha256)
+        const inspection = { path, archiveId: manifest.archiveId, createdAt: manifest.createdAt, appVersion: source.appVersion, installationId: source.installationId, schemaVersion: Number(archiveSchema), byteCount: reader.byteCount, recordCount: records.length, revisionCount, blobCount: assets.length, preferences, campaigns, content: listContent(copy).map(({id,name,kind})=>({id,name,kind})), ...(packageMetadata ? {packageMetadata} : {}) }
+        if (archiveSchema===3) {
+          // Upgrade only the verified temporary snapshot; original archive remains untouched.
+          const upgraded=new DatabaseSync(snapshot,{allowExtension:false})
+          try { upgraded.exec('PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;'); await migrate(upgraded,stage); return await action(inspection,upgraded,stage,checksumData.digest.sha256) }
+          finally { upgraded.close() }
+        }
+        return await action(inspection, copy, stage, checksumData.digest.sha256)
       } finally { copy.close() }
     } finally { reference.close() }
   } finally { try { await reader.close() } finally { if (stage) await rm(stage, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => { /* Never report a committed merge as failed because staging cleanup was blocked. */ }) } }

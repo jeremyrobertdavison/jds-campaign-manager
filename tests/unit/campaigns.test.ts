@@ -194,7 +194,7 @@ it('upgrades schema 2 without altering existing campaign identities or revision 
     } finally { old.close() }
     const { db, info } = await openStorage(root)
     try {
-      assert.equal(info.schemaVersion, 3)
+      assert.equal(info.schemaVersion, 4)
       assert.equal(listCampaigns(db)[0].id, id)
       assert.equal(listCampaigns(db)[0].bannerAssetId, null)
       assert.equal(db.prepare('SELECT envelope_json FROM revisions').get()?.envelope_json, original)
@@ -338,7 +338,7 @@ it('persists lifecycle and real head modification dates after reopening', async 
     const deleted = changeCampaignStatus(db,b.id,'delete','active')
     const reopened = await openStorage(root)
     try {
-      assert.equal(reopened.info.schemaVersion,3)
+      assert.equal(reopened.info.schemaVersion,4)
       assert.deepEqual(filterCampaigns(listCampaigns(reopened.db),'archived','','name'),[archived])
       assert.deepEqual(filterCampaigns(listCampaigns(reopened.db),'deleted','','name'),[deleted])
       const head = reopened.db.prepare('SELECT v.created_at,v.envelope_json FROM record_heads h JOIN revisions v ON v.revision_id=h.revision_id WHERE h.record_id=?').get(b.id)!

@@ -1,3 +1,7 @@
+import { exportContentPackage } from './backup/contentPackage'
+import { packageMetadata, listAuthoredPackages, validateSelection } from './storage/packages'
+import { previewPackageImport } from './backup/restoreBackup'
+import type { PackagePreview } from '../shared/packages'
 import { listContent, saveContent } from './storage/content'
 import { app, BrowserWindow, ipcMain, session, dialog, shell } from 'electron'
 import { join } from 'node:path'
@@ -88,6 +92,7 @@ async function scheduledBackups(): Promise<void> {
   finally { backupInProgress = false }
 }
 let selectedRestore: RestorePreview | null = null
+let selectedPackage: PackagePreview | null = null
 let selectedCampaignArchive: CampaignArchivePreview | null = null
 function requireWritableStorage(): void {
   if (backupInProgress) throw new Error('A backup or restoration is in progress. Try again when it completes.')
@@ -272,6 +277,37 @@ void app.whenReady().then(async () => {
     selectedCampaignArchive=null; backupInProgress=true
     try { return await restoreBackup(storage.db,dataRoot,selected.inspection.path,selected.token,app.getVersion(),prefs,false,result=>recordBackup(result,'safety'),'jdccmp',mode==='copy' ? name as string : undefined) }
     finally { backupInProgress=false }
+  })
+
+  ipcMain.handle('jdcm:list-authored-packages', event => {validateSender(event);if(!storage)throw new Error('Storage unavailable');return listAuthoredPackages(storage.db)})
+  ipcMain.handle('jdcm:export-content-package',async(event,raw:unknown,ids:unknown)=>{
+    validateSender(event);requireIdle();if(!storage)throw new Error('Storage unavailable')
+    const window=BrowserWindow.fromWebContents(event.sender);if(!window)throw new Error('Window unavailable')
+    const m=packageMetadata(storage.db,raw);validateSelection(storage.db,ids)
+    backupInProgress=true
+    try {
+      const result=await dialog.showSaveDialog(window,{title:'Export content package',defaultPath:join(dataRoot,'exports',`Package-${m.name.replace(/[^a-zA-Z0-9 _-]/g,'_').slice(0,80)}.jdcpak`),filters:[{name:'JDCM content package',extensions:['jdcpak']}]})
+      if(result.canceled||!result.filePath)return null
+      const path=/\.jdcpak$/i.test(result.filePath)?result.filePath:`${result.filePath}.jdcpak`
+      return await exportContentPackage(storage.db,dataRoot,path,app.getVersion(),raw,ids)
+    } finally {backupInProgress=false}
+  })
+  ipcMain.handle('jdcm:preview-content-package',async event=>{
+    validateSender(event);requireIdle();if(!storage)throw new Error('Storage unavailable')
+    const window=BrowserWindow.fromWebContents(event.sender);if(!window)throw new Error('Window unavailable')
+    selectedPackage=null;inspectionInProgress=true
+    try {
+      const result=await dialog.showOpenDialog(window,{title:'Import content package',properties:['openFile'],filters:[{name:'JDCM content package',extensions:['jdcpak']}]})
+      if(result.canceled||!result.filePaths[0])return null
+      selectedPackage=await previewPackageImport(storage.db,dataRoot,result.filePaths[0]);return selectedPackage
+    } finally {inspectionInProgress=false}
+  })
+  ipcMain.handle('jdcm:import-content-package',async(event,token:unknown,raw:unknown,ids:unknown)=>{
+    validateSender(event);requireIdle();if(!storage||!selectedPackage||token!==selectedPackage.token)throw new Error('Preview the package before importing.')
+    const selected=selectedPackage,prefs=parseBackupPreferences(raw)
+    selectedPackage=null;backupInProgress=true
+    try{return await restoreBackup(storage.db,dataRoot,selected.inspection.path,selected.token,app.getVersion(),prefs,false,result=>recordBackup(result,'safety'),'jdcpak',undefined,ids)}
+    finally{backupInProgress=false}
   })
 
   ipcMain.handle('jdcm:list-content', event => { validateSender(event); if (!storage) throw new Error('Storage unavailable'); return listContent(storage.db) })

@@ -23,7 +23,7 @@ export function listContent(db: DatabaseSync): ContentRecord[] {
     const envelope=JSON.parse(String(row.envelope)), c=envelope.content
     const input=validateContent({kind:row.kind,name:c.name,description:c.data.description})
     if (envelope.schema_version!==1 || canonical(c)!==canonical(contentBody(input))) throw new Error('Unsupported reusable content record.')
-    return {...input,id:String(row.id),revisionId:String(row.revisionId),createdAt:String(row.createdAt),updatedAt:String(row.updatedAt),hasRevisionConflict:Number(row.tips)>1}
+    return {...input,id:String(row.id),revisionId:String(row.revisionId),createdAt:String(row.createdAt),updatedAt:String(row.updatedAt),hasRevisionConflict:Number(row.tips)>1, ...(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='package_membership'").get() ? {packages: db.prepare('SELECT metadata_json FROM package_membership WHERE record_id=? ORDER BY package_id,package_version').all(row.id as string).map(r=>JSON.parse(String(r.metadata_json)))} : {})}
   })
 }
 export function saveContent(db: DatabaseSync, raw: unknown, existing?: unknown): ContentRecord {

@@ -141,6 +141,15 @@ CREATE TABLE blob_presence (
   status TEXT NOT NULL CHECK(status IN ('available','missing','quarantined')),
   verified_at TEXT
 ) STRICT;`
+}, {
+  version: 4,
+  sql: `CREATE TABLE package_membership (
+  record_id TEXT NOT NULL REFERENCES records(record_id),
+  package_id TEXT NOT NULL,
+  package_version TEXT NOT NULL,
+  metadata_json TEXT NOT NULL CHECK(json_valid(metadata_json) AND json_type(metadata_json)='object'),
+  PRIMARY KEY(record_id,package_id,package_version)
+) STRICT;`
 }]
 
 function hash(migration: Migration): string {

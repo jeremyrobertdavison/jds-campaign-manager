@@ -17,6 +17,7 @@ export interface BackupResult {
 }
 
 export interface BackupInspection {
+  packageMetadata?: import('./packages').PackageMetadata
   path: string
   archiveId: string
   createdAt: string

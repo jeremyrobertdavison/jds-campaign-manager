@@ -1,3 +1,4 @@
+import type { PackageInput } from '../shared/packages'
 import type { ContentInput } from '../shared/content'
 import { contextBridge, ipcRenderer } from 'electron'
 import type { CampaignSettingsInput, BannerChange, CampaignAction, CampaignStatus } from '../shared/campaign'
@@ -8,6 +9,10 @@ contextBridge.exposeInMainWorld('jdcm', {
   exportCampaign: (id: string) => ipcRenderer.invoke('jdcm:export-campaign',id),
   previewCampaignImport: () => ipcRenderer.invoke('jdcm:preview-campaign-import'),
   importCampaign: (token: string, prefs: BackupPreferences, mode: 'merge'|'copy', name: string) => ipcRenderer.invoke('jdcm:import-campaign',token,prefs,mode,name),
+  listAuthoredPackages: () => ipcRenderer.invoke('jdcm:list-authored-packages'),
+  exportContentPackage: (input:PackageInput,ids:string[]) => ipcRenderer.invoke('jdcm:export-content-package',input,ids),
+  previewContentPackage: () => ipcRenderer.invoke('jdcm:preview-content-package'),
+  importContentPackage: (token:string,prefs:BackupPreferences,ids:string[]) => ipcRenderer.invoke('jdcm:import-content-package',token,prefs,ids),
   listContent: () => ipcRenderer.invoke('jdcm:list-content'),
   saveContent: (input: ContentInput, existing?: {id:string;revisionId:string}) => ipcRenderer.invoke('jdcm:save-content', input, existing),
   previewRestore: (historyId?: string) => ipcRenderer.invoke('jdcm:preview-restore', historyId),
