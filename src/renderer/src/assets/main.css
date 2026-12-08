@@ -136,3 +136,26 @@ footer span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .campaign-dialog .notice { white-space:pre-wrap; }
 .campaign-dialog .dashboard-panels { grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); }
 .campaign-dialog .action-blocked { margin-bottom:12px; }
+
+/* SRD reference foundation: readable extracted source, with internal modal scrolling. */
+.srd-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; margin: 1rem 0; }
+.srd-attribution { font-size: .8rem; overflow-wrap: anywhere; }
+.srd-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(140px,1fr)); gap: .65rem; }
+.srd-fields > div { min-width: 0; overflow-wrap: anywhere; }
+.srd-fields dt { text-transform: capitalize; }
+.srd-fields dd { margin: .15rem 0 0; }
+
+/* Compendium reference content: flow prose, preserve semantic tables. */
+.srd-reference { margin: 1.2rem 0; line-height: 1.65; min-width: 0; overflow-wrap: break-word; }
+.srd-reference .srd-paragraph { margin: .65rem 0; white-space: normal; max-width: 85ch; }
+.srd-reference .srd-fact { margin: .22rem 0; line-height: 1.5; }
+.srd-reference .srd-section-heading { margin: 1.2rem 0 .45rem; padding-bottom: .25rem; border-bottom: 1px solid currentColor; font-size: 1.06rem; }
+.srd-reference .srd-table-scroll { margin: 1rem 0; overflow-x: auto; max-width: 100%; border-radius: .35rem; }
+.srd-reference .srd-table { width: 100%; border-collapse: collapse; font-size: .9rem; line-height: 1.45; text-align: left; }
+.srd-reference .srd-table caption { text-align: left; font-weight: 700; font-size: 1rem; padding: .35rem .45rem .6rem; }
+.srd-reference .srd-table th, .srd-reference .srd-table td { padding: .5rem .65rem; vertical-align: top; border-bottom: 1px solid rgba(150,150,150,.24); min-width: 2.4rem; }
+.srd-reference .srd-table th { font-weight: 700; background: rgba(150,150,150,.15); }
+.srd-reference .srd-table tbody tr:nth-child(even) { background: rgba(150,150,150,.08); }
+.srd-reference-class .srd-table td:nth-child(3) { min-width: 13rem; }
+.srd-reference-class .srd-table td:first-child { font-weight: 600; }
+.srd-reference-creature .srd-table td, .srd-reference-creature .srd-table th { text-align: center; }
