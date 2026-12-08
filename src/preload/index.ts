@@ -7,6 +7,9 @@ import type { CampaignSettingsInput, BannerChange, CampaignAction, CampaignStatu
 import type { BackupPreferences, BackupSettings } from '../shared/backup'
 
 contextBridge.exposeInMainWorld('jdcm', {
+  exportFoundry: (keys:string[],profile:import('../shared/foundry').FoundryProfile,provenance:boolean) => ipcRenderer.invoke('jdcm:export-foundry',keys,profile,provenance),
+  previewFoundry: () => ipcRenderer.invoke('jdcm:preview-foundry'),
+  importFoundry: (token:string) => ipcRenderer.invoke('jdcm:import-foundry',token),
   copyReference: (text:string) => ipcRenderer.invoke('jdcm:copy-reference',text),
   exportCampaign: (id: string) => ipcRenderer.invoke('jdcm:export-campaign',id),
   previewCampaignImport: () => ipcRenderer.invoke('jdcm:preview-campaign-import'),

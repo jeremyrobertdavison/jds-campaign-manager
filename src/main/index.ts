@@ -1,3 +1,8 @@
+import { readFoundryFile, writeFoundryFiles } from './foundryFiles'
+import { foundryProfiles, supportedFoundry, type FoundryProfile, type FoundryPreview } from '../shared/foundry'
+import { referenceEntries, homebrewEntries } from '../shared/srd/workspaces'
+import { entryKey } from '../shared/srd/quickReference'
+import { randomUUID } from 'node:crypto'
 import { exportContentPackage } from './backup/contentPackage'
 import { packageMetadata, listAuthoredPackages, validateSelection } from './storage/packages'
 import { previewPackageImport } from './backup/restoreBackup'
@@ -93,6 +98,7 @@ async function scheduledBackups(): Promise<void> {
   } catch (error) { manager.error = `Automatic backup failed: ${String(error)}`; retryAfter = Date.now()+5*60*1000 }
   finally { backupInProgress = false }
 }
+let foundryPreview: {token:string;preview:FoundryPreview}|null=null
 let selectedRestore: RestorePreview | null = null
 let selectedPackage: PackagePreview | null = null
 let selectedCampaignArchive: CampaignArchivePreview | null = null
@@ -133,6 +139,19 @@ void app.whenReady().then(async () => {
     if(typeof value!=='string'||!value.trim()||value.length>250000)throw new Error('Invalid clipboard text.')
     clipboard.writeText(value)
   })
+
+  ipcMain.handle('jdcm:export-foundry',async(event,keys:unknown,profile:unknown,provenance:unknown)=>{
+    validateSender(event);if(!storage||backupInProgress||inspectionInProgress)throw new Error('Storage unavailable or busy.')
+    if(!Array.isArray(keys)||keys.length<1||keys.length>500||keys.some(k=>typeof k!=='string')||new Set(keys).size!==keys.length||typeof profile!=='string'||!Object.prototype.hasOwnProperty.call(foundryProfiles,profile)||typeof provenance!=='boolean')throw new Error('Invalid Foundry export selection.')
+    const entries=[...referenceEntries,...homebrewEntries(listContent(storage.db))],byKey=new Map(entries.map(e=>[entryKey(e),e])),selected=keys.map(k=>byKey.get(k));if(selected.some(e=>!e||!supportedFoundry(e)))throw new Error('A selected record is unavailable or unsupported.')
+    const window=BrowserWindow.fromWebContents(event.sender);if(!window)throw new Error('Window unavailable.')
+    inspectionInProgress=true;try{const extension=selected.length===1?'json':'zip';const result=await dialog.showSaveDialog(window,{title:'Export Foundry Items',defaultPath:join(dataRoot,'exports',`Foundry-Items.${extension}`),filters:[{name:'Foundry Item export',extensions:[extension]}]});if(result.canceled||!result.filePath)return null;const path=result.filePath.toLowerCase().endsWith('.'+extension)?result.filePath:result.filePath+'.'+extension;const count=await writeFoundryFiles(path,dataRoot,selected.map(e=>e!),profile as FoundryProfile,provenance);return {path,count}}finally{inspectionInProgress=false}
+  })
+  ipcMain.handle('jdcm:preview-foundry',async(event)=>{
+    validateSender(event);if(backupInProgress||inspectionInProgress)throw new Error('Another operation is in progress.');const window=BrowserWindow.fromWebContents(event.sender);if(!window)throw new Error('Window unavailable.')
+    foundryPreview=null;inspectionInProgress=true;try{const r=await dialog.showOpenDialog(window,{title:'Import Foundry Item JSON',properties:['openFile'],filters:[{name:'Foundry Item JSON',extensions:['json']}]});if(r.canceled||!r.filePaths[0])return null;const preview=await readFoundryFile(r.filePaths[0]),token=randomUUID();foundryPreview={token,preview};return {token,...preview}}finally{inspectionInProgress=false}
+  })
+  ipcMain.handle('jdcm:import-foundry',(event,token:unknown)=>{validateSender(event);requireWritableStorage();if(!storage||inspectionInProgress||!foundryPreview||foundryPreview.token!==token)throw new Error('Import preview expired or storage busy.');const saved=saveContent(storage.db,foundryPreview.preview.input);foundryPreview=null;return saved})
 
   ipcMain.handle('jdcm:get-app-info', (event) => {
     validateSender(event)

@@ -22,6 +22,9 @@ export interface StorageInfo {
 declare global {
   interface Window {
     jdcm: {
+      exportFoundry: (keys:string[],profile:import('../shared/foundry').FoundryProfile,provenance:boolean) => Promise<{path:string;count:number}|null>
+      previewFoundry: () => Promise<(import('../shared/foundry').FoundryPreview & {token:string})|null>
+      importFoundry: (token:string) => Promise<ContentRecord>
       copyReference: (text:string) => Promise<void>
       exportCampaign: (id:string) => Promise<BackupResult | null>
       previewCampaignImport: () => Promise<CampaignArchivePreview | null>
