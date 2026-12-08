@@ -7,7 +7,7 @@ export const srdLabels: Record<SrdKind,string> = {
   creature:'Creatures',spell:'Spells','magic-item':'Magic Items',weapon:'Weapons',armor:'Armor',gear:'Adventuring Gear','equipment-reference':'Equipment Reference',feat:'Feats',class:'Classes',species:'Species',background:'Backgrounds',condition:'Conditions',rule:'Rules Reference'
 }
 export const compendiumPages = {
-  Bestiary:['creature'], Spells:['spell'], 'Items & Equipment':['magic-item','weapon','armor','gear','equipment-reference'], Feats:['feat'], 'Classes & Species':['class','species','background'], 'Rules Reference':['condition','rule']
+  Bestiary:['creature'], Spells:['spell'], 'Items & Equipment':['magic-item','weapon','armor','gear','equipment-reference'], Feats:['feat'], Classes:['class'], Species:['species'], Backgrounds:['background'], 'Rules Reference':['condition','rule']
 } as const satisfies Record<string,readonly SrdKind[]>
 export type CompendiumPage = keyof typeof compendiumPages
 export function isCompendiumPage(page:string):page is CompendiumPage { return Object.prototype.hasOwnProperty.call(compendiumPages,page) }

@@ -1,5 +1,5 @@
 import SrdCompendium from './components/SrdCompendium'
-import { isCompendiumPage } from '../../shared/srd/catalog'
+import { compendiumPages, isCompendiumPage } from '../../shared/srd/catalog'
 import RevisionManager from './components/RevisionManager'
 import CampaignImportDialog from './components/CampaignImportDialog'
 import type { CampaignArchivePreview } from '../../shared/backup'
@@ -19,7 +19,7 @@ import type { CampaignSummary, CampaignAction } from '../../shared/campaign'
 type Theme = 'dark' | 'light'
 const groups = [
   { name: 'Campaign', pages: ['Dashboard', 'Campaigns', 'Characters', 'NPCs', 'Campaign Notes', 'Quick Notes', 'Session Planner', 'Session History', 'Timeline', 'World & Factions', 'Quests', 'Mind Maps'] },
-  { name: 'Compendium', pages: ['Bestiary', 'Spells', 'Items & Equipment', 'Feats', 'Classes & Species', 'Rules Reference'] },
+  { name: 'Compendium', pages: Object.keys(compendiumPages) },
   { name: 'Workshop', pages: ['Creature Creator', 'Encounter Builder', 'Asset Manager', 'Maps & Tokens'] },
   { name: 'Administration', pages: ['Content Manager', 'Foundry Integration', 'Backup & Restore', 'Reports & Exports', 'Settings', 'About'] }
 ]
