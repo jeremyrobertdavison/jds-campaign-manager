@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { DiceText } from './DiceRoller'
 import ActionModal from './ActionModal'
 import { useState } from 'react'
 import type { CampaignArchivePreview } from '../../../shared/backup'
@@ -12,7 +13,7 @@ export default function CampaignImportDialog({preview,busy,error,onCancel,onImpo
     <p className="notice" role="status">Archive validation successful.</p>
     <p className="muted" style={{overflowWrap:'anywhere'}}>{preview.inspection.path}</p>
     <div className="campaign-cover campaign-cover-wide campaign-cover-placeholder">{preview.bannerDataUrl ? <img src={preview.bannerDataUrl} alt="Campaign banner" /> : <span className="muted">No campaign banner</span>}</div>
-    <h3>{c.name}</h3><p className="campaign-description">{c.description || 'No description yet.'}</p>
+    <h3>{c.name}</h3><p className="campaign-description"><DiceText text={c.description || 'No description yet.'}/></p>
     <p>D&D 2024 · {c.status==='deleted'?'In Trash':c.status} · {preview.inspection.revisionCount} revisions · {preview.inspection.blobCount} artwork blobs</p>
     <fieldset disabled={busy}><legend>Import options</legend>
       <label><input type="radio" name="campaign-import-mode" checked={mode==='merge'} onChange={()=>setMode('merge')} /> Import or merge campaign</label>

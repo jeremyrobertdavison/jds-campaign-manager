@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { catalog, formattedSrdText, srdLabels } from './catalog'
+import { catalog, formattedSrdText, srdLabels, metadata } from './catalog'
 import type { SrdKind, SrdRecord } from './types'
-import type { ContentRecord } from '../content'
+import type { ContentRecord, ContentInput, ContentKind } from '../content'
+import { mechanicalFields, validateMechanics, MAX_STRUCTURED_DESCRIPTION, itemTypes } from '../mechanics'
 
 export type WorkspaceKind = SrdKind | 'item'
 export type WorkspaceSource = 'srd' | 'homebrew' | 'package'
@@ -94,8 +95,58 @@ export function referenceEntry(r:SrdRecord):WorkspaceEntry {
   return {id:r.id,name:r.name,kind:r.kind,source:'srd',fields:f,facets,reference:r,searchText:`${r.name}\n${r.text}\n${formattedSrdText(r)}\n${Object.values(f).join(' ')}`.toLowerCase()}
 }
 export const referenceEntries:readonly WorkspaceEntry[]=catalog.map(referenceEntry)
+export function structuredFromSrd(r:SrdRecord):ContentInput|null {
+  const e=referenceEntry(r), subtype=itemTypes.find(t=>t===r.kind)
+  if(!subtype&&!['creature','spell','feat','class','species','background'].includes(r.kind))return null
+  const kind:ContentKind=subtype?'item':r.kind as ContentKind
+  const candidates:Record<string,string>={...e.fields,...(subtype?{itemType:subtype}:{})}
+  if(kind==='creature'){
+    for(const label of ['Speed','Initiative','Skills','Resistances','Vulnerabilities','Immunities','Senses','Languages']){
+      const fact=r.layout.find(b=>b.type==='fact'&&b.text.startsWith(label+' '));if(fact&&fact.type!=='table')candidates[label.toLowerCase()]=fact.text.slice(label.length+1)
+    }
+    const hp=r.layout.find(b=>b.type==='fact'&&b.text.startsWith('HP '));if(hp&&hp.type!=='table')candidates.hitDice=hp.text.match(/\((.*)\)/)?.[1]??''
+    let section='';for(const b of r.layout){if(b.type==='heading'){section=b.text.toLowerCase().replace(/ /g,'');continue}if(b.type==='paragraph'&&['traits','actions','bonusactions','reactions','legendaryactions'].includes(section))candidates[section]=[candidates[section],b.text].filter(Boolean).join('\n\n')}
+  }else if(kind==='item'){
+    if(subtype==='weapon')candidates.damageType=e.facets.damageType?.[0]??''
+    if(subtype!=='magic-item')candidates.rarity='Nonmagical'
+    else if(e.facets.rarity?.length>1)candidates.rarity='Varies'
+  }else if(kind==='class'){
+    const t=r.layout.find(b=>b.type==='table'&&b.caption===`${r.name} Features`);if(t?.type==='table')candidates.progression=t.rows.map(row=>row.join(' | ')).join('\n')
+    const core=r.layout.find(b=>b.type==='table'&&b.caption===`Core ${r.name} Traits`)
+    if(core?.type==='table')for(const [key,label] of [['savingThrows','Saving Throw Proficiencies'],['skills','Skill Proficiencies'],['weapons','Weapon Proficiencies'],['armor','Armor Training'],['tools','Tool Proficiencies'],['startingEquipment','Starting Equipment']])candidates[key]=core.rows.find(row=>row[0]===label)?.[1]??''
+  }
+  const fields:Record<string,string>={}
+  for(const d of mechanicalFields(kind,subtype??'')){
+    const v=candidates[d.key];if(!v)continue
+    if(d.options&&!d.options.includes(v))continue
+    if(d.min!==undefined&&(!/^[+-]?\d+$/.test(v)||Number(v)<d.min||Number(v)>d.max!))continue
+    fields[d.key]=v
+  }
+  const name=r.name.length<=113?`${r.name} (Copy)`:r.name
+  const description=`${formattedSrdText(r)}\n\nSource: SRD ${metadata.version}, pages ${r.pageStart}–${r.pageEnd}. Adapted into homebrew.\n${metadata.attribution}`
+  if(name.length>120||description.length>MAX_STRUCTURED_DESCRIPTION)return null
+  return {kind,name,description,mechanics:validateMechanics(kind,{fields})}
+}
 export function homebrewEntries(records:readonly ContentRecord[]):WorkspaceEntry[]{
-  return records.filter(r=>r.status==='active').map(r=>({id:r.id,name:r.name,kind:r.kind,source:r.packages?.length?'package':'homebrew',fields:{},facets:{},content:r,searchText:`${r.name}\n${r.description}\n${r.packages?.map(p=>p.name).join(' ')??''}`.toLowerCase()}))
+  return records.filter(r=>r.status==='active').map(r=>{
+    const fields={...r.mechanics?.fields},kind:WorkspaceKind=r.kind==='item'&&itemTypes.some(t=>t===fields.itemType)?fields.itemType as WorkspaceKind:r.kind
+    const facets:Record<string,string[]>={};const set=(key:string,values:string|string[])=>{const list=unique(typeof values==='string'?[values]:values);if(list.length)facets[key]=list}
+    if(r.mechanics){
+      for(const filter of filtersFor(kind))if(fields[filter.key])set(filter.key,fields[filter.key])
+      if(kind==='creature'){set('size',matchWords(fields.size??'',sizes));fields.identity=[fields.size,fields.creatureType,fields.alignment].filter(Boolean).join(' ')}
+      if(kind==='spell')set('classes',words(fields.classes??''))
+      if(kind==='weapon')set('properties',(fields.properties??'').split(/,(?![^()]*\))/).map(s=>s.trim().replace(/\s*\(.+\)$/,'')))
+      if(kind==='feat'&&fields.prerequisite)set('prerequisite',fields.prerequisite==='None listed'?'None listed':'Has prerequisite')
+      if(kind==='species')set('size',matchWords(fields.size??'',sizes))
+      if(kind==='class')set('primaryAbility',matchWords(fields.primaryAbility??'',abilities))
+      if(kind==='background'){set('abilityScores',matchWords(fields.abilityScores??'',abilities));set('skills',matchWords(fields.skills??'',skills))}
+      if(['weapon','armor','gear'].includes(kind)){
+        if(fields.cost)set('costBand',band(costValue(fields.cost),[1,10,100],['Up to 1 GP','Over 1–10 GP','Over 10–100 GP','Over 100 GP']))
+        if(fields.weight)set('weightBand',band(weightValue(fields.weight),[1,5,20],['Up to 1 lb.','Over 1–5 lb.','Over 5–20 lb.','Over 20 lb.']))
+      }
+    }
+    return {id:r.id,name:r.name,kind,source:r.packages?.length?'package':'homebrew',fields,facets,content:r,searchText:`${r.name}\n${r.description}\n${Object.values(fields).join(' ')}\n${r.packages?.map(p=>p.name).join(' ')??''}`.toLowerCase()}
+  })
 }
 export const workspaceLabel=(kind:WorkspaceKind):string=>kind==='item'?'Homebrew Items':srdLabels[kind]
 export function filtersFor(kind:WorkspaceKind|'all'):WorkspaceFilter[]{

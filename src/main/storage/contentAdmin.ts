@@ -19,7 +19,7 @@ export function administerContent(db:DatabaseSync,raw:unknown,action:unknown,con
     if(action==='purge'){
       if(db.prepare('PRAGMA user_version').get()?.user_version!==4)throw new Error('Unsupported purge schema.')
       // Fail closed if future scoped records or links are present; dependency discovery is not implemented yet.
-      if(db.prepare("SELECT 1 FROM records WHERE scope_id<>'00000000-0000-4000-8000-000000000001' OR type_key NOT IN ('campaign','creature','spell','item','feat')").get()||db.prepare("SELECT 1 FROM revisions WHERE json_type(envelope_json,'$.content.links') IS NOT 'array' OR json_array_length(envelope_json,'$.content.links')<>0").get())throw new Error('Records have unsupported dependencies. Permanent deletion is blocked.')
+      if(db.prepare("SELECT 1 FROM records WHERE scope_id<>'00000000-0000-4000-8000-000000000001' OR type_key NOT IN ('campaign','creature','spell','item','feat','class','species','background')").get()||db.prepare("SELECT 1 FROM revisions WHERE json_type(envelope_json,'$.content.links') IS NOT 'array' OR json_array_length(envelope_json,'$.content.links')<>0").get())throw new Error('Records have unsupported dependencies. Permanent deletion is blocked.')
       for(const r of records)if(db.prepare('SELECT 1 FROM revision_assets a JOIN revisions v ON v.revision_id=a.revision_id WHERE v.record_id=?').get(r.id))throw new Error('Content artwork is not supported by permanent deletion.')
       db.exec('DROP TRIGGER revisions_no_delete')
       for(const r of records)for(const table of ['package_membership','record_index','record_heads','revision_parents','revisions','records'])db.prepare(`DELETE FROM ${table} WHERE record_id=?`).run(r.id)

@@ -70,7 +70,7 @@ export default function BackupPage({ management, managementError, onManagement, 
         {restorePreview.campaigns.length ? <ul>{restorePreview.campaigns.map(c=><li key={c.id}>{c.name} — {labels[c.disposition]}{c.hasConflict ? ' · divergent history preserved' : ''}</li>)}</ul> : <p>No campaigns to import.</p>}
         <h3>Reusable content restoration details</h3>{restorePreview.content.length ? <ul>{restorePreview.content.map(c=><li key={c.id}>{c.name} — {labels[c.disposition]}{c.hasConflict ? ' · divergent history preserved' : ''}</li>)}</ul> : <p>No reusable content to import.</p>}
         <p className="muted">Conflicting branches are preserved without replacing the local active revision. Resolve conflicts using Revision History in the campaign library or Content Manager.</p>
-        <p><label><input type="checkbox" checked={restorePrefs} disabled={disabled} onChange={e=>setRestorePrefs(e.target.checked)} /> Restore application theme and active campaign preference</label></p>
+        <p><label><input type="checkbox" checked={restorePrefs} disabled={disabled} onChange={e=>setRestorePrefs(e.target.checked)} /> Restore application theme, active campaign and saved quick references (when included)</label></p>
         <p><label><input type="checkbox" checked disabled readOnly /> Create a safety backup before restoring (required)</label></p>
         {restoreError&&<p className="notice" role="alert">{restoreError} Close and choose the backup again before retrying.</p>}
         {restoreBusy&&<p role="status">Restoring data. Please keep JDCM open.</p>}

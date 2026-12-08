@@ -97,6 +97,7 @@ export async function withInspectedBackup<T>(root: string, path: string, action:
         equal(payload.filter(p => p.startsWith('assets/')).sort(), assets.map(a => a.path).sort(), 'asset paths')
         const campaigns = listCampaigns(copy).map(c => ({ id: c.id, name: c.name, status: c.status }))
         equal(campaigns.map(c => [c.id,c.status]).sort(), records.filter(r => r.type === 'campaign').map(r => [r.id,r.lifecycle]).sort(), 'campaign inventory')
+        if (manifest.formatKind !== 'jdcbak' && preferences.quickReference !== undefined) throw new Error('Portable content cannot contain quick reference preferences.')
         if (preferences.activeCampaignId && !campaigns.some(c => c.id === preferences.activeCampaignId && c.status === 'active')) throw new Error('Invalid active campaign preference in backup.')
         if (kind === 'jdccmp') {
           if (records.length !== 1 || campaigns.length !== 1 || preferences.activeCampaignId !== null) throw new Error('Campaign archive must contain exactly one campaign and no unrelated content.')

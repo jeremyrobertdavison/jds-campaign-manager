@@ -2,6 +2,7 @@
 export interface BackupPreferences {
   theme: 'dark' | 'light'
   activeCampaignId: string | null
+  quickReference?: import('./quickReferencePreferences').QuickReferencePreferences
 }
 
 export interface BackupResult {

@@ -5,7 +5,7 @@ import type { PackagePreview } from '../shared/packages'
 import { administerContent } from './storage/contentAdmin'
 import { listRevisions, applyRevision } from './storage/revisions'
 import { listContent, saveContent, duplicateContent } from './storage/content'
-import { app, BrowserWindow, ipcMain, session, dialog, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, session, dialog, shell, clipboard } from 'electron'
 import { join } from 'node:path'
 import type { IpcMainInvokeEvent } from 'electron'
 import { openStorage } from './storage/database'
@@ -126,6 +126,12 @@ void app.whenReady().then(async () => {
 
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
+  })
+
+  ipcMain.handle('jdcm:copy-reference', (event, value:unknown) => {
+    validateSender(event)
+    if(typeof value!=='string'||!value.trim()||value.length>250000)throw new Error('Invalid clipboard text.')
+    clipboard.writeText(value)
   })
 
   ipcMain.handle('jdcm:get-app-info', (event) => {

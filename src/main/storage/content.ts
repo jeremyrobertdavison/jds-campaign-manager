@@ -3,25 +3,27 @@ import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { canonical, hash, validateInput } from './campaigns'
 import { contentKinds, type ContentInput, type ContentKind, type ContentRecord, type ContentStatus, type ContentIdentity } from '../../shared/content'
+import { validateMechanics, MAX_STRUCTURED_DESCRIPTION } from '../../shared/mechanics'
 const catalog = '00000000-0000-4000-8000-000000000001'
 export function isContentKind(kind: unknown): kind is ContentKind { return contentKinds.some(k => k === kind) }
 export function validateContent(raw: unknown): ContentInput {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid content details.')
-  const {kind,name,description} = raw as Record<string,unknown>
-  if (!isContentKind(kind) || Object.keys(raw).some(k => !['kind','name','description'].includes(k))) throw new Error('Invalid content category or details.')
-  const input = validateInput({name,description})
-  return {kind,name:input.name.trim(),description:input.description}
+  const {kind,name,description,mechanics} = raw as Record<string,unknown>
+  if (!isContentKind(kind) || Object.keys(raw).some(k => !['kind','name','description','mechanics'].includes(k))) throw new Error('Invalid content category or details.')
+  const input = validateInput({name,description:mechanics===undefined?description:''})
+  if(typeof description!=='string'||description.length>MAX_STRUCTURED_DESCRIPTION||/[\u0000\ud800-\udfff]/u.test(description))throw new Error('Invalid content description.')
+  return {kind,name:input.name.trim(),description,...(mechanics===undefined?{}:{mechanics:validateMechanics(kind,mechanics)})}
 }
 export function contentBody(input: ContentInput, lifecycle:ContentStatus = 'active') {
-  return {name:input.name,lifecycle,visibility:{mode:'dm_only'},source:{kind:'homebrew',license:null},tags:[],aliases:[],data:{format:'draft-v1',description:input.description,rules_profile:'dnd-2024'},links:[],assets:[]}
+  return {name:input.name,lifecycle,visibility:{mode:'dm_only'},source:{kind:'homebrew',license:null},tags:[],aliases:[],data:{format:input.mechanics?'structured-v1':'draft-v1',description:input.description,rules_profile:'dnd-2024',...(input.mechanics?{mechanics:input.mechanics}:{})},links:[],assets:[]}
 }
 export function listContent(db: DatabaseSync): ContentRecord[] {
   return db.prepare(`SELECT r.record_id AS id,r.type_key AS kind,r.created_at AS createdAt,v.revision_id AS revisionId,v.created_at AS updatedAt,v.envelope_json AS envelope,
     (SELECT count(*) FROM revisions tip WHERE tip.record_id=r.record_id AND NOT EXISTS (SELECT 1 FROM revision_parents p WHERE p.parent_revision_id=tip.revision_id)) AS tips
     FROM records r JOIN record_heads h ON h.record_id=r.record_id JOIN revisions v ON v.revision_id=h.revision_id AND v.record_id=r.record_id
-    WHERE r.scope_id=? AND r.type_key IN ('creature','spell','item','feat') ORDER BY r.record_id`).all(catalog).map(row => {
+    WHERE r.scope_id=? AND r.type_key IN ('creature','spell','item','feat','class','species','background') ORDER BY r.record_id`).all(catalog).map(row => {
     const envelope=JSON.parse(String(row.envelope)), c=envelope.content
-    const input=validateContent({kind:row.kind,name:c.name,description:c.data.description})
+    const input=validateContent({kind:row.kind,name:c.name,description:c.data.description,mechanics:c.data.mechanics})
     const status=validateStatus(c.lifecycle)
     if (envelope.schema_version!==1 || canonical(c)!==canonical(contentBody(input,status))) throw new Error('Unsupported reusable content record.')
     return {...input,status,id:String(row.id),revisionId:String(row.revisionId),createdAt:String(row.createdAt),updatedAt:String(row.updatedAt),hasRevisionConflict:Number(row.tips)>1, ...(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='package_membership'").get() ? {packages: db.prepare('SELECT metadata_json FROM package_membership WHERE record_id=? ORDER BY package_id,package_version').all(row.id as string).map(r=>JSON.parse(String(r.metadata_json)))} : {})}
@@ -40,7 +42,8 @@ export function saveContent(db: DatabaseSync, raw: unknown, existing?: unknown):
   try {
     const old=expected ? listContent(db).find(r=>r.id===expected!.id) : undefined
     if (expected && (!old || old.revisionId!==expected.revisionId || old.kind!==input.kind || old.status!=='active')) throw new Error('Content changed or is unavailable. Reload before editing.')
-    if (old && old.name===input.name && old.description===input.description) { db.exec('COMMIT'); return old }
+    if(old?.mechanics&&!input.mechanics)throw new Error('Mechanical properties must be preserved when editing structured content.')
+    if (old && old.name===input.name && old.description===input.description && canonical(old.mechanics??null)===canonical(input.mechanics??null)) { db.exec('COMMIT'); return old }
     const id=old?.id??randomUUID(), revisionId=randomUUID(), now=new Date().toISOString()
     const origin=db.prepare('SELECT installation_id FROM installation WHERE singleton=1').get()?.installation_id
     if(typeof origin!=='string') throw new Error('Installation metadata unavailable.')
@@ -71,5 +74,5 @@ export function parseContentIdentity(raw:unknown):ContentIdentity {
 export function duplicateContent(db:DatabaseSync,raw:unknown):ContentRecord {
   const expected=parseContentIdentity(raw), old=listContent(db).find(r=>r.id===expected.id)
   if(!old||old.revisionId!==expected.revisionId||old.status!=='active')throw new Error('Content changed or is unavailable.')
-  return saveContent(db,{kind:old.kind,name:old.name.slice(0,112).replace(/[\uD800-\uDBFF]$/,'')+' (Copy)',description:old.description})
+  return saveContent(db,{kind:old.kind,name:old.name.slice(0,112).replace(/[\uD800-\uDBFF]$/,'')+' (Copy)',description:old.description,mechanics:old.mechanics})
 }

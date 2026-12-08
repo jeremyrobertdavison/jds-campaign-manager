@@ -22,6 +22,7 @@ export interface StorageInfo {
 declare global {
   interface Window {
     jdcm: {
+      copyReference: (text:string) => Promise<void>
       exportCampaign: (id:string) => Promise<BackupResult | null>
       previewCampaignImport: () => Promise<CampaignArchivePreview | null>
       importCampaign: (token:string,prefs:BackupPreferences,mode:'merge'|'copy',name:string) => Promise<RestoreResult>

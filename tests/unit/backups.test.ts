@@ -344,3 +344,15 @@ it('history identifies externally missing files without deleting other files', a
     await m.remove(b.archiveId);assert.equal(m.status(false).history.length,0)
   })
 })
+
+it('round-trips quick reference preferences and preserves them in the safety backup',async()=>pair(async(a,ar,b,br,dir)=>{
+  const key='srd:aaaa1111-2222-4333-8444-555555555555',local='local:bbbb1111-2222-4333-8444-555555555555'
+  const incoming={theme:'dark',activeCampaignId:null,quickReference:{favorites:[key],recent:[key]}} as const
+  const current={theme:'light',activeCampaignId:null,quickReference:{favorites:[local],recent:[]}} as const
+  const file=join(dir,'quick.jdcbak');await createBackup(a,ar,file,'0.4.0',incoming)
+  assert.deepEqual((await inspectBackup(ar,file)).preferences,incoming)
+  const p=await previewRestore(b,br,file)
+  const restored=await restoreBackup(b,br,file,p.token,'0.4.0',{...current,quickReference:{favorites:[local],recent:[]}},true)
+  assert.deepEqual(restored.preferences,incoming);assert.deepEqual((await inspectBackup(br,restored.safetyBackup.path)).preferences,current)
+  const repeat=await previewRestore(b,br,file);assert.equal((await restoreBackup(b,br,file,repeat.token,'0.4.0',prefs,false)).preferences,null)
+}))

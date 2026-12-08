@@ -7,6 +7,7 @@ import type { CampaignSettingsInput, BannerChange, CampaignAction, CampaignStatu
 import type { BackupPreferences, BackupSettings } from '../shared/backup'
 
 contextBridge.exposeInMainWorld('jdcm', {
+  copyReference: (text:string) => ipcRenderer.invoke('jdcm:copy-reference',text),
   exportCampaign: (id: string) => ipcRenderer.invoke('jdcm:export-campaign',id),
   previewCampaignImport: () => ipcRenderer.invoke('jdcm:preview-campaign-import'),
   importCampaign: (token: string, prefs: BackupPreferences, mode: 'merge'|'copy', name: string) => ipcRenderer.invoke('jdcm:import-campaign',token,prefs,mode,name),

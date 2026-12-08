@@ -61,7 +61,7 @@ function validateSource(db: DatabaseSync): void {
     validateInput({name:c.name,description:c.data.description})
     if (c.data.rules_profile !== 'dnd-2024' || !['active','archived','deleted'].includes(c.lifecycle) || c.data.status !== c.lifecycle || c.visibility.mode !== 'dm_only' || !Array.isArray(c.assets) || c.assets.length>1 || c.assets.some((a: {role:string;visibility:string;asset_id:string;reference_id:string}) => a.role !== 'cover' || a.visibility !== 'dm_only' || !uuid.test(a.asset_id) || !uuid.test(a.reference_id))) throw new Error('Unsupported backup campaign revision.')
     } else {
-      const input=validateContent({kind:record.type_key,name:c.name,description:c.data.description})
+      const input=validateContent({kind:record.type_key,name:c.name,description:c.data.description,mechanics:c.data.mechanics})
       same(c,contentBody(input,validateStatus(c.lifecycle)),'Unsupported reusable content revision.')
     }
     const contentIdentity = {type:record.type_key,scope_id:catalog,schema_version:1,content:c}

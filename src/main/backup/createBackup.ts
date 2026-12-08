@@ -4,6 +4,7 @@ import { createReadStream } from 'node:fs'
 import { link, lstat, mkdtemp, realpath, rm, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
+import { parseQuickReference } from '../../shared/quickReferencePreferences'
 import type { BackupPreferences, BackupResult } from '../../shared/backup'
 import { ZipWriter, type EntryDigest } from './zipWriter'
 import { createContentSnapshot, writeCampaignSnapshot } from './campaignSnapshot'
@@ -15,9 +16,9 @@ function within(parent: string, child: string): boolean {
 }
 export function parseBackupPreferences(raw: unknown): BackupPreferences {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid backup preferences.')
-  const { theme, activeCampaignId } = raw as Record<string, unknown>
+  const { theme, activeCampaignId, quickReference } = raw as Record<string, unknown>
   if ((theme !== 'dark' && theme !== 'light') || (activeCampaignId !== null && (typeof activeCampaignId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(activeCampaignId)))) throw new Error('Invalid backup preferences.')
-  return { theme, activeCampaignId }
+  return { theme, activeCampaignId, ...(quickReference === undefined ? {} : {quickReference:parseQuickReference(quickReference)}) }
 }
 async function absent(path: string): Promise<void> {
   try { await lstat(path) } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error }

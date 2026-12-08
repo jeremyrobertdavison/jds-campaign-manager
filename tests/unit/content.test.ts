@@ -20,10 +20,10 @@ async function fixture(run:(a:DatabaseSync,ar:string,b:DatabaseSync,br:string,di
   try{await run(a.db,ar,b.db,br,dir)}finally{a.db.close();b.db.close();rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100})}
 }
 const edit=(r:{id:string;revisionId:string})=>({id:r.id,revisionId:r.revisionId})
-it('creates reusable records of all four categories without campaign scope',()=>fixture(a=>{
+it('creates reusable records of all supported categories without campaign scope',()=>fixture(a=>{
   const c=createCampaign(a,{name:'A',description:''})
   for(const kind of contentKinds) saveContent(a,{...draft,kind})
-  assert.equal(listContent(a).length,4);assert.deepEqual(listCampaigns(a),[c]);assert.equal(a.prepare('SELECT count(*) AS n FROM scopes').get()?.n,2)
+  assert.equal(listContent(a).length,contentKinds.length);assert.deepEqual(listCampaigns(a),[c]);assert.equal(a.prepare('SELECT count(*) AS n FROM scopes').get()?.n,2)
 }))
 it('edits content with immutable history, rejects stale edits and skips unchanged saves',()=>fixture(a=>{
   const r=saveContent(a,draft), changed=saveContent(a,{...draft,name:'New name'},edit(r))
