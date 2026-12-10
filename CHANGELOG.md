@@ -4,6 +4,27 @@ Significant changes to JD's Campaign Manager are recorded here. Application vers
 
 ## [Unreleased]
 
+## [0.4.1] — CI Reliability and Maintenance
+
+### Fixed
+
+- Increased the automated test timeout to 30 seconds in continuous integration environments to accommodate slower GitHub-hosted runners.
+- Increased the CI test hook timeout to 30 seconds.
+- Preserved existing local development timeouts and all test assertions.
+
+### Changed
+
+- Updated project release status and documentation.
+- Windows x64 MSI installer distribution with SHA-256 checksum verification.
+
+### Compatibility
+
+- No database schema changes.
+- No new dependencies.
+- No changes to existing campaign data, content packages or backup formats.
+- No changes to the bundled SRD 5.2.1 catalog.
+- Compatible with existing v0.4.0 installations.
+
 ## [0.4.0] — SRD and Compendiums (alpha; release candidate)
 
 ### Added
