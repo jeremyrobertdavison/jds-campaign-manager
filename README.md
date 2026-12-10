@@ -6,15 +6,15 @@ JD's Campaign Manager is designed to provide a comprehensive, offline-capable wo
 
 ## Project status
 
-**v0.3.0 — Content Management and Portability (alpha)**
+**v0.4.0 — SRD and Compendiums (alpha; release candidate)**
 
-Campaign management, backup/restoration, reusable content administration, individual campaign archives and shareable content packages are implemented. Users can manage homebrew drafts, transfer campaigns, and resolve divergent record revisions without erasing history.
+JDCM now includes a bundled, offline SRD 5.2.1 reference library, specialized compendium workspaces, structured homebrew editors, interactive dice rolling, global search and Quick Reference, and initial Foundry VTT Item interoperability. Earlier campaign management, backup/restoration, campaign archives, content packages and revision history remain available.
 
-JDCM is still in early development. Character sheets, NPC management, encounter building, session planning, and other content modules are not yet implemented. The D&D 2024 SRD is not yet bundled. SRD compendiums and structured D&D mechanics editors are next. Keep independent backup copies; do not rely on this alpha as the sole store for important campaign data.
+This is an alpha application. The Creature Creator, character sheets, NPC management, encounter building, session planning, and other advanced modules remain planned. Keep independent backups; do not rely on this alpha as the sole store for important campaign data. The v0.4.0 development build has passed regression testing; production installer, upgrade, offline and final workflow acceptance remain release gates.
 
 See the [GitHub Releases page](https://github.com/jeremyrobertdavison/jds-campaign-manager/releases) for versioned source releases and release notes.
 
-## What works in v0.3.0
+## What works in v0.4.0
 
 ### Campaign library
 
@@ -55,7 +55,7 @@ Open **Administration → Backup & Restore** to create, inspect, restore, or man
 - Include active, archived, and trashed campaigns; inspect archive checksums, database integrity, schema compatibility, and campaign inventory before restoring.
 - Preview additive restoration: import missing campaigns, apply newer descendant revisions, and preserve unrelated local data and newer local revisions.
 - Preserve divergent revision histories and flag conflicts without silently replacing the local active revision.
-- Require a complete safety backup before restoring; optionally restore theme and active campaign preferences while retaining the destination installation identity.
+- Require a complete safety backup before restoring; optionally restore theme, active campaign and Quick Reference preferences while retaining the destination installation identity.
 - Configure independent Daily, Weekly, and On Exit backups. Daily is enabled by default; weekly and on-exit backups are initially disabled. Weekly periods run Monday–Sunday in local calendar time.
 - Choose a backup directory and retain the last 1–10 automatic backups (default: 3 across all automatic categories). Manual and pre-restoration backups are excluded from automatic rotation.
 - Use Backup Now, persistent backup history, inspection, restoration, Show in folder, and confirmed deletion. Missing files and backup failures are reported.
@@ -65,7 +65,7 @@ Scheduled backups run only while JDCM is open, with missed calendar periods hand
 
 ### Reusable content and administration
 
-- Create and edit descriptive D&D 2024 creature, spell, item and feat drafts in the Content Manager.
+- Create and edit descriptive or structured D&D 2024 creatures, spells, items, feats, classes, species and backgrounds in the Content Manager. Existing descriptive drafts remain editable.
 - Search and filter by category, source and lifecycle state; duplicate records into independent homebrew copies.
 - Archive, restore, move to Trash and permanently delete eligible records; bulk lifecycle changes are transactional.
 - Permanently deleting a record requires typed confirmation and is blocked for unsupported dependencies.
@@ -84,6 +84,28 @@ Scheduled backups run only while JDCM is open, with missed calendar periods hand
 
 - Shared centered `ActionModal` dialogs for creation, editing, lifecycle confirmations, revisions, package and campaign imports, backup restoration and backup settings.
 - Keyboard focus, Escape cancellation when idle, internal scrolling, and busy-state protection prevent off-screen forms from making the application appear frozen.
+
+### Bundled SRD and compendiums
+
+- 1,316 read-only SRD 5.2.1 records: 330 creatures, 339 spells, 258 grouped magic item headings, 38 weapons, 13 armor entries, 79 gear entries, 15 equipment references, 17 feats, 12 classes, 9 species, 4 backgrounds, 15 conditions and 187 rules references.
+- Specialized filters, structured stat blocks and spell details, sortable equipment tables, class progression and dedicated Classes, Species and Backgrounds workspaces.
+- Active homebrew and package-associated records alongside protected SRD references, with source filtering and independent editable copies of supported SRD records.
+- Structured mechanical fields persist in immutable revisions, backups and content packages. Basic creature actions and class progression remain textual; advanced builders and automatic calculations are planned.
+- Source text and page references remain available; extracted table layouts and grouped variants are not a manually verified transcription of every rule. Consult the original PDF for discrepancies.
+
+### Dice rolling and Quick Reference
+
+- Dashboard and top-bar dice roller; click supported numeric dice expressions or explicit creature attack bonuses in displayed reference text.
+- Compound additive dice expressions, individual results, rerolls and a shared in-session history of the latest 30 rolls. Advanced keep/drop notation, symbolic modifiers and automatic Advantage/Disadvantage are not supported.
+- Ctrl+K global search across bundled and active editable references, persistent favorites and recently viewed records, filtered random selection and readable plain-text clipboard exports.
+- Favorites and recently viewed records are portable application preferences in full backups, not campaign or content-package records.
+
+### Foundry VTT reference Items
+
+- Export supported spells, weapons, armor, equipment, magic items and feats as individual JSON files or a ZIP of individual documents (up to 500 selected records).
+- Preview and import one supported D&D5e Item JSON as independent homebrew; no Foundry connection or credentials required.
+- Schema-targeted profiles: Foundry 12 / D&D5e 4.4.4; Foundry 13 / D&D5e 5.2.4; Foundry 14 / D&D5e 6.1.2. Foundry 14 six-record live export/import spot checks passed; the installed game system version was not recorded. Foundry 12 and 13 have conversion tests but no live runtime certification.
+- Basic native fields and readable reference text only. Activities, Active Effects, full combat automation, Actor exports and lossless Foundry round trips are not supported. Extract bulk ZIPs before importing into Foundry. Review imported data before use.
 
 ### Application foundation
 
@@ -116,7 +138,7 @@ npm run build:win
 The Windows x64 installer for this version is generated at:
 
 ```text
-dist/JDCM-Setup-0.3.0-x64.msi
+dist/JDCM-Setup-0.4.0-x64.msi
 ```
 
 The installer bundles the required runtime. Once installed, the application does not require Node.js, Git, SQLite, or Visual Studio Code to run.
@@ -134,7 +156,7 @@ Campaign records and managed artwork are stored locally. JDCM does not require a
 
 Uninstalling and reinstalling the preliminary Windows MSI preserved application data in maintainer testing. Database migrations create pre-upgrade database snapshots, but these are not a substitute for complete backups of the database and artwork.
 
-Create and inspect complete `.jdcbak` backups before upgrades or major changes, and keep copies on independent storage. Backups are unencrypted ZIP32 archives (under 4 GiB); use a destination supporting hard links, such as local NTFS. Checksums detect corruption, not authenticity; restore only trusted backups. Restoration supports compatible schema 3 and 4 campaign and reusable content records, with schema 3 archives migrated in temporary storage. Interactive revision resolution creates a new common descendant while preserving history. Backup history begins with Stage 4; earlier backups can still be selected through the file picker. Local backup schedules, history, and navigation collapse preferences are not portable backup preferences. Permanently deleting a campaign or content record removes its live application records and associated history; existing backups may still contain that data. Database schema upgrades may prevent older application versions from opening the upgraded database.
+Create and inspect complete `.jdcbak` backups before upgrades or major changes, and keep copies on independent storage. Backups are unencrypted ZIP32 archives (under 4 GiB); use a destination supporting hard links, such as local NTFS. Checksums detect corruption, not authenticity; restore only trusted backups. Restoration supports compatible schema 3 and 4 campaign and reusable content records, with schema 3 archives migrated in temporary storage. Interactive revision resolution creates a new common descendant while preserving history. Backup history begins with Stage 4; earlier backups can still be selected through the file picker. Local backup schedules, history, and navigation collapse preferences are not portable backup preferences. Permanently deleting a campaign or content record removes its live application records and associated history; existing backups may still contain that data. Database schema upgrades may prevent older application versions from opening the upgraded database. v0.4.0 retains schema 4 but introduces new structured payloads and record kinds: schema equality does not guarantee backward compatibility. Do not open or edit v0.4.0 data in older versions; use a pre-upgrade backup and separate test environment if rollback is needed.
 
 ## Development roadmap
 
@@ -144,8 +166,8 @@ Create and inspect complete `.jdcbak` backups before upgrades or major changes, 
 | v0.1.0 | Campaign Management | Functionally complete |
 | v0.2.0 | Backup and Restoration | Functionally complete |
 | v0.3.0 | Content Management and Campaign Import/Export | Functionally complete |
-| v0.4.0 | SRD and Compendiums | Next |
-| v0.5.0 | Creature Creator | Planned |
+| v0.4.0 | SRD and Compendiums | Release validation |
+| v0.5.0 | Creature Creator | Next |
 | v0.6.0 | Character and NPC Management | Planned |
 | v0.7.0 | Encounter Builder | Planned |
 | v0.8.0 | Session Planner and Campaign Notes | Planned |
@@ -155,13 +177,12 @@ Create and inspect complete `.jdcbak` backups before upgrades or major changes, 
 ### Additional planned capabilities
 
 - Character sheets, NPCs, quests, factions, and world information.
-- Verified D&D 2024 SRD compendiums and structured mechanics editors for homebrew spells, feats, items, and creatures.
 - Creature Creator with reusable components, recommended challenge rating (CR), and DM override.
 - Encounter Builder with encounter balancing, creature recommendations, XP, and rewards.
 - Campaign Notes, Quick Notes, Session Planner, mind maps, and linked records.
 - Campaign recaps, reports, and image exports.
 - Extend existing portable archives, revision-aware imports, and conflict resolution to future record types and dependencies.
-- Foundry VTT import/export and optional Foundry Sync.
+- Expanded Foundry VTT Actor and character-related document conversions, combat automation and optional Foundry Sync.
 - Token and map creation tools as longer-term objectives.
 
 These are roadmap objectives, not claims about the current build. Future scope and milestone assignments may change as development progresses.
@@ -186,41 +207,37 @@ npm ci
 npm run dev
 ```
 
-To work from the exact v0.3.0 source rather than the latest development code, check out the `v0.3.0` tag before running `npm ci`.
+After publication, check out the `v0.4.0` tag to reproduce this release rather than using the latest development code.
 
 ### Testing and building
 
 ```sh
 npm run test:all
+node scripts/Verify-JDCM-SRD.cjs
 npm run build
 npm run build:win
 ```
 
 Use the committed lockfile for reproducible dependency resolution. Windows installer builds are generated in `dist/`. The Windows build command explicitly disables automatic publishing.
 
-### v0.3.0 validation results
+### v0.4.0 validation results
 
 | Test suite | Result |
 | --- | --- |
 | TypeScript (Node and web) | Passed |
-| Storage unit tests | 5/5 |
-| Campaign unit tests | 27/27 |
-| Backup unit tests | 29/29 |
-| Content unit tests | 7/7 |
-| Campaign archive tests | 10/10 |
-| Content package tests | 10/10 |
-| Content administration tests | 14/14 |
+| Vitest (13 files, including 9 Foundry tests) | 167/167 |
 | SQLite runtime compatibility | 9/9 |
-| Storage regression tests | 9/9 |
-| **Automated regression total** | **120/120 passed** |
-| Content Manager acceptance | 14/14 |
-| Campaign Import/Export acceptance | 16/16 |
-| Content Packages acceptance | 18/18 |
-| Content Administration acceptance | 20/20 |
-| Modal interface acceptance | 16/16 |
-| **v0.3.0 manual acceptance total** | **84/84 passed** |
+| Storage regression | 9/9 |
+| **Automated regression total** | **185/185 passed** |
+| SRD source integrity (separate release check) | 8/8 in reconstructed release catalog |
+| SRD formatting acceptance | 14/14 reported |
+| Compendium workspace acceptance | 25/25 reported |
+| Structured content editor acceptance | 20/20 reported |
+| Attack-roll enhancement acceptance | 7/7 reported |
+| Quick Reference acceptance | 17/17 reported |
+| Foundry 14 runtime spot checks | 6/6 reported |
 
-These are maintainer-reported results from the final development build. They do not certify a publicly distributed installer. Content currently consists of descriptive drafts rather than full mechanical records. Official SRD content, content artwork, automated dependency discovery and structured editors remain planned. Package license metadata is descriptive, not independently authenticated.
+These are recorded development-build results and a separate catalog verification against the supplied source PDF. The earlier full SRD, general dice roller and Foundry workflow checklists have not been reported individually in full. The final installer, upgrade, offline, and remaining workflow checks must be recorded before publication. See [release validation](docs/RELEASE_VALIDATION_v0.4.0.md). Do not add the separate integrity checks to the Vitest total.
 
 ## Documentation
 
@@ -229,6 +246,11 @@ These are maintainer-reported results from the final development build. They do 
 - [Backup format v1](docs/BACKUP_FORMAT_V1.md)
 - [Storage foundation](docs/STORAGE_FOUNDATION.md)
 - [Testing foundation](docs/TESTING_FOUNDATION.md)
+- [SRD 5.2.1 and attribution](docs/SRD-5.2.1.md)
+- [Dice roller](docs/DICE_ROLLER.md)
+- [Quick Reference](docs/QUICK_REFERENCE.md)
+- [Foundry integration](docs/FOUNDRY_INTEGRATION.md)
+- [v0.4.0 release validation](docs/RELEASE_VALIDATION_v0.4.0.md)
 - [Changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security](SECURITY.md)
@@ -242,6 +264,12 @@ JDCM is an open-source project. Bug reports, feature suggestions, and contributi
 
 JDCM application source is licensed under the [GNU Affero General Public License v3.0 only (AGPL-3.0-only)](LICENSE). Third-party components retain their respective licenses. User-created campaign content does not become AGPL-licensed merely because it is managed in JDCM.
 
-Copyright © 2026 Jeremy Robert Davison.
+### SRD attribution
+
+This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.
+
+The bundled SRD-derived reference data is licensed under CC-BY-4.0, not AGPL-3.0-only. JDCM application code remains AGPL-3.0-only. Adaptations include text extraction, segmentation, whitespace and table normalization, category indexing, metadata and stable identifiers. Preserve the required attribution when redistributing adapted material. See [SRD documentation](docs/SRD-5.2.1.md).
+
+Copyright © 2026 Jeremy Robert Davison (application code).
 
 JDCM is an independent project and is not affiliated with or endorsed by Wizards of the Coast or Foundry Virtual Tabletop. Dungeons & Dragons and Foundry VTT are referenced to describe intended compatibility.

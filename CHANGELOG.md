@@ -4,6 +4,37 @@ Significant changes to JD's Campaign Manager are recorded here. Application vers
 
 ## [Unreleased]
 
+## [0.4.0] — SRD and Compendiums (alpha; release candidate)
+
+### Added
+- Bundled, offline SRD 5.2.1 catalog with 1,316 read-only records, source page ranges, CC-BY-4.0 attribution and deterministic UUIDv5 identifiers.
+- Structured reference layouts, specialized filters, sortable equipment tables, class progression and separate Classes, Species and Backgrounds destinations.
+- Structured homebrew editors for creatures, spells, items, feats, classes, species and backgrounds, with editable SRD copies and mechanical properties preserved in revisions, backups and content packages.
+- Dashboard and top-bar dice roller, clickable numeric dice formulas and explicit creature attack bonuses; shared in-session roll history.
+- Ctrl+K global search, favorites, recently viewed references, random selection within filters, clipboard export and portable Quick Reference preferences.
+- Foundry D&D5e reference Item JSON export, bulk ZIP export and individual Item JSON import with preview, validation and independent homebrew identity; schema-targeted profiles for Foundry 12, 13 and 14.
+- Read-only release SRD integrity verification script with optional source PDF fingerprint verification.
+
+### Changed
+- Homebrew and package-associated active content appear alongside protected source references; legacy descriptive drafts remain editable without invented mechanics.
+- Added optional Quick Reference preferences to full backups without changing the database schema or archive format version.
+- Corrected a dice-term sign type inference issue in the web TypeScript configuration.
+- Database schema remains 4; no new NPM dependencies introduced by the v0.4.0 feature patches.
+
+### Validation
+- Maintainer-reported: 185/185 automated regression tests (167 Vitest, 9 SQLite compatibility, 9 storage regression), both TypeScript checks passed.
+- Reported manual checks: 14 formatting, 25 compendium, 20 structured editor, 7 attack-roll, 17 Quick Reference, and 6 Foundry 14 runtime spot checks, all passed.
+- Reconstructed catalog verification: all 1,316 records, deterministic identities, source fingerprint and exact regeneration of the supplied SRD PDF. This is not a cell-by-cell rules audit.
+- Production MSI, upgrade, uninstall/reinstall, offline and remaining manual workflow checks pending. See release validation document for the gate.
+
+### Known limitations
+- Complex SRD table layouts, grouped variants and rules text may require source reconciliation; not every rule or table cell was manually audited.
+- Basic creature actions and class progression are textual; automatic CR estimation and advanced builders are future work.
+- Dice history is session-only. Symbolic expressions and automatic Advantage/Disadvantage are not supported.
+- Foundry conversion is reference-level, not lossless or fully automated. Activities, Active Effects, Actor conversion and full character-related export are not included. Foundry 12 and 13 remain provisional without live runtime tests; Foundry 14 coverage is six runtime spot checks, not all document combinations.
+- Older application versions must not edit new structured payloads even though schema version remains 4. Retain pre-upgrade backups.
+- Public binary distribution and build-tool reviews remain deferred. Source-only alpha prerelease is the intended publication path.
+
 ## [0.3.0] — Content Management and Portability (alpha)
 
 ### Added
