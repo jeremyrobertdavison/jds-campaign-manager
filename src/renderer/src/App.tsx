@@ -1,3 +1,4 @@
+import CreatureCreator, { type CreatorNavigationGuard } from './components/CreatureCreator'
 import FoundryIntegration from './components/FoundryIntegration'
 import QuickReference from './components/QuickReference'
 import { emptyQuickReference, parseQuickReference, toggleFavorite, recordViewed, entryKey, pageForEntry } from '../../shared/srd/quickReference'
@@ -9,7 +10,7 @@ import RevisionManager from './components/RevisionManager'
 import CampaignImportDialog from './components/CampaignImportDialog'
 import type { CampaignArchivePreview } from '../../shared/backup'
 import ContentManager from './components/ContentManager'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { BackupResult, BackupInspection, RestorePreview, RestoreResult, BackupManagementStatus } from '../../shared/backup'
 import type { AppInfo, StorageInfo } from '../../preload/index.d'
 import Versions from './components/Versions'
@@ -53,7 +54,7 @@ export default function App(): React.JSX.Element {
   useEffect(()=>{const handle=(e:KeyboardEvent):void=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){e.preventDefault();setSearchOpen(true)}};window.addEventListener('keydown',handle);return()=>window.removeEventListener('keydown',handle)},[])
   function favorite(key:string):void {try{setQuick(toggleFavorite(quick,key));setQuickError('')}catch(e){setQuickError(String(e))}}
   function viewed(entry:WorkspaceEntry):void {setQuick(old=>recordViewed(old,entryKey(entry)))}
-  function openQuick(entry:WorkspaceEntry):void {setSearchOpen(false);setQuickTarget(entryKey(entry));setPage(pageForEntry(entry))}
+  function openQuick(entry:WorkspaceEntry):void {setSearchOpen(false);navigate(()=>{setQuickTarget(entryKey(entry));setPage(pageForEntry(entry))})}
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>(initialCollapsedGroups)
   const [inspectionBusy, setInspectionBusy] = useState(false)
   const [inspection, setInspection] = useState<BackupInspection | null>(null)
@@ -73,6 +74,8 @@ export default function App(): React.JSX.Element {
   const [backupError, setBackupError] = useState('')
   const [theme, setTheme] = useState<Theme>(initialTheme)
   const [page, setPage] = useState(() => initialCampaignId() ? 'Dashboard' : 'Campaigns')
+  const creatorGuard=useRef<CreatorNavigationGuard|null>(null)
+  function navigate(next:()=>void):void {if(page==='Creature Creator'&&creatorGuard.current)creatorGuard.current(next);else next()}
   const [info, setInfo] = useState<AppInfo | null>(null)
   const [storage, setStorage] = useState<StorageInfo | null>(null)
   const [storageError, setStorageError] = useState(false)
@@ -113,7 +116,7 @@ export default function App(): React.JSX.Element {
     if (campaigns === null || campaignError) return
     if (activeId && !campaigns.some(campaign => campaign.id === activeId && campaign.status === 'active')) {
       setActiveId(null)
-      setPage('Campaigns')
+      if(page!=='Creature Creator')setPage('Campaigns')
       try { localStorage.removeItem(activeCampaignKey) } catch { /* Local preference unavailable. */ }
       return
     }
@@ -189,9 +192,11 @@ export default function App(): React.JSX.Element {
   }
 
   function goToLibrary(): void {
+    navigate(()=>{
     try { localStorage.removeItem(activeCampaignKey) } catch { /* Local preference unavailable. */ }
     setActiveId(null)
     setPage('Campaigns')
+    })
   }
 
   function openCampaign(campaign: CampaignSummary): void {
@@ -220,9 +225,9 @@ export default function App(): React.JSX.Element {
         <nav aria-label="Main navigation">
           {activeCampaign && <section className="active-workspace"><p className="eyebrow">ACTIVE CAMPAIGN</p><strong>{activeCampaign.name}</strong><button className="nav-item library-link" onClick={goToLibrary}>← All Campaigns</button></section>}
           {groups.map(group => <section key={group.name} className="nav-group">
-            <h2><button type="button" className="nav-group-toggle" aria-expanded={!collapsedGroups.includes(group.name)} aria-controls={`nav-group-${group.name}`} onClick={() => toggleGroup(group.name)}><span>{group.name}</span><span className="nav-chevron" aria-hidden="true">{collapsedGroups.includes(group.name) ? '▸' : '▾'}</span></button></h2>
+            <h2><button type="button" className="nav-group-toggle" aria-expanded={!collapsedGroups.includes(group.name)} aria-controls={`nav-group-${group.name}`} onClick={() => toggleGroup(group.name)}><span>{group.name==='Workshop'?'DM Workshop':group.name}</span><span className="nav-chevron" aria-hidden="true">{collapsedGroups.includes(group.name) ? '▸' : '▾'}</span></button></h2>
             <div id={`nav-group-${group.name}`} hidden={collapsedGroups.includes(group.name)}>
-            {(group.name === 'Campaign' ? activeCampaign ? group.pages.filter(item => item !== 'Campaigns') : ['Campaigns'] : group.pages).map(item => <button type="button" key={item} className={page === item ? 'nav-item active' : 'nav-item'} aria-current={page === item ? 'page' : undefined} onClick={() => {setQuickTarget(null);item === 'Campaigns' ? goToLibrary() : setPage(item)}}>{item}</button>)}
+            {(group.name === 'Campaign' ? activeCampaign ? group.pages.filter(item => item !== 'Campaigns') : ['Campaigns'] : group.pages).map(item => <button type="button" key={item} className={page === item ? 'nav-item active' : 'nav-item'} aria-current={page === item ? 'page' : undefined} onClick={() => {if(item==='Campaigns')goToLibrary();else if(item!==page)navigate(()=>{setQuickTarget(null);setPage(item)})}}>{item}</button>)}
             {group.name === 'Campaign' && activeCampaign && <button className="nav-item" onClick={() => setEditor({ campaign: activeCampaign })}>Campaign Settings</button>}
             </div>
           </section>)}
@@ -234,7 +239,7 @@ export default function App(): React.JSX.Element {
         <main>
           {quickError&&<p role="alert" className="notice">{quickError} <button className="outline" onClick={()=>setQuickError('')}>Dismiss</button></p>}
           {(backupBusy || restoreBusy || management?.busy) && page !== 'Backup & Restore' && <p role="status" className="notice">Backup operation in progress. Campaign changes are temporarily disabled.</p>}
-          {(managementError || management?.error) && page !== 'Backup & Restore' && <p role="alert" className="notice">{managementError || management?.error} <button className="outline" onClick={()=>setPage('Backup & Restore')}>Backup &amp; Restore</button></p>}
+          {(managementError || management?.error) && page !== 'Backup & Restore' && <p role="alert" className="notice">{managementError || management?.error} <button className="outline" onClick={()=>navigate(()=>setPage('Backup & Restore'))}>Backup &amp; Restore</button></p>}
           {archiveNotice && <p role="status" className="notice">{archiveNotice} <button className="outline" onClick={()=>setArchiveNotice('')}>Dismiss</button></p>}
           {archiveError && !archivePreview && <p role="alert" className="notice">{archiveError} <button className="outline" onClick={()=>setArchiveError('')}>Dismiss</button></p>}
           {archiveBusy && <p role="status" className="notice">Campaign archive operation in progress…</p>}
@@ -243,7 +248,7 @@ export default function App(): React.JSX.Element {
           {revisionCampaign&&(page==='Campaigns'||page==='Dashboard')&&<RevisionManager id={revisionCampaign} blocked={backupBusy||restoreBusy||inspectionBusy||archiveBusy||!!management?.busy} onClose={()=>setRevisionCampaign(null)} onChanged={()=>setReload(n=>n+1)}/>}
           {page === 'Campaigns' ? <CampaignLibrary onHistory={c=>setRevisionCampaign(c.id)} archiveBusy={archiveBusy || !!management?.busy} onImport={()=>void chooseCampaignImport()} onExport={c=>void exportCampaign(c)} campaigns={campaigns} error={campaignError} activeId={activeId} onRetry={() => setReload(value => value + 1)} onCreate={() => setEditor({})} onEdit={campaign => setEditor({ campaign })} onOpen={openCampaign} onAction={(campaign, action) => setPendingAction({ campaign, action })} /> : page === 'Dashboard' && activeCampaign ? <CampaignDashboard onHistory={()=>setRevisionCampaign(activeCampaign.id)} archiveBusy={archiveBusy || !!management?.busy} onExport={()=>void exportCampaign(activeCampaign)} key={activeCampaign.id} campaign={activeCampaign} onEdit={() => setEditor({ campaign: activeCampaign })} onLibrary={goToLibrary} onAction={action => setPendingAction({ campaign: activeCampaign, action })} /> : page === 'Dashboard' ? <>
             {campaignError ? <div className="notice" role="alert">{campaignError} <button className="outline" onClick={() => setReload(value => value + 1)}>Retry</button> <button className="outline" onClick={goToLibrary}>All Campaigns</button></div> : campaigns === null ? <p role="status">Opening campaign…</p> : <section className="panel"><h2>Choose a campaign</h2><p>Open a campaign to enter its workspace.</p><button className="primary" onClick={goToLibrary}>All Campaigns</button></section>}
-          </> : page === 'Backup & Restore' ? <BackupPage management={management} managementError={managementError} onManagement={setManagement} onBackupNow={()=>void exportBackup(true)} busy={backupBusy} result={backupResult} error={backupError} onCreate={() => void exportBackup()} inspectionBusy={inspectionBusy} inspection={inspection} inspectionError={inspectionError} onInspect={id => void inspectSelectedBackup(id)} restoreBusy={restoreBusy} restorePreview={restorePreview} restoreResult={restoreResult} restoreError={restoreError} onChooseRestore={id => void chooseRestore(id)} onRestore={value => void applyRestore(value)} onCancelRestore={() => { setRestorePreview(null); setRestoreError('') }} /> : page==='Quick Reference' ? <QuickReference preferences={quick} onOpen={openQuick} onFavorite={favorite} onClearRecent={()=>setQuick(old=>({...old,recent:[]}))}/> : isCompendiumPage(page) ? <SrdCompendium key={page} page={page} quickTarget={quickTarget} onTargetHandled={()=>setQuickTarget(null)} quick={quick} onViewed={viewed} onFavorite={favorite} blocked={backupBusy || restoreBusy || inspectionBusy || !!management?.busy} /> : page === 'Foundry Integration' ? <FoundryIntegration blocked={backupBusy || restoreBusy || inspectionBusy || !!management?.busy}/> : page === 'Content Manager' ? <ContentManager preferences={{theme,activeCampaignId:activeId,quickReference:quick}} blocked={backupBusy || restoreBusy || inspectionBusy || !!management?.busy} /> : page === 'Settings' ? <><h1>Settings</h1><section className="panel"><h2>Appearance</h2><p>Choose your preferred application theme.</p><div className="controls"><button className={theme === 'dark' ? 'primary' : 'outline'} aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button><button className={theme === 'light' ? 'primary' : 'outline'} aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>Light</button></div></section><section className="panel"><h2>Local storage</h2>{storage ? <dl className="details" style={{ overflowWrap: 'anywhere' }}><dt>Database status</dt><dd>{storage.status}</dd><dt>SQLite version</dt><dd>{storage.sqliteVersion}</dd><dt>Schema version</dt><dd>{storage.schemaVersion}</dd><dt>Installation ID</dt><dd>{storage.installationId}</dd><dt>Data directory</dt><dd>{storage.dataDirectory}</dd><dt>Database file</dt><dd>{storage.databasePath}</dd></dl> : <p role="status">{storageError ? 'Storage information unavailable.' : 'Loading storage information…'}</p>}<p className="muted">Campaign records are stored locally. Create a portable backup using Backup & Restore. Restore a compatible backup to merge campaign records.</p></section></> : page === 'About'  ? <><h1>About JDCM</h1><section className="panel"><h2>JD's Campaign Manager</h2><p>Free and open-source campaign management software in development.</p>{info ? <Versions info={info} /> : <p>{error ? 'Desktop bridge unavailable.' : 'Loading application information…'}</p>}</section></> : <><p className="eyebrow">PLANNED MODULE</p><h1>{page}</h1><section className="panel"><h2>Not implemented yet</h2><p>This workspace is reserved for a future development milestone. No records can be created or modified here yet.</p><button className="outline" onClick={() => activeCampaign ? setPage('Dashboard') : goToLibrary()}>{activeCampaign ? 'Return to dashboard' : 'All Campaigns'}</button></section></>}
+          </> : page === 'Backup & Restore' ? <BackupPage management={management} managementError={managementError} onManagement={setManagement} onBackupNow={()=>void exportBackup(true)} busy={backupBusy} result={backupResult} error={backupError} onCreate={() => void exportBackup()} inspectionBusy={inspectionBusy} inspection={inspection} inspectionError={inspectionError} onInspect={id => void inspectSelectedBackup(id)} restoreBusy={restoreBusy} restorePreview={restorePreview} restoreResult={restoreResult} restoreError={restoreError} onChooseRestore={id => void chooseRestore(id)} onRestore={value => void applyRestore(value)} onCancelRestore={() => { setRestorePreview(null); setRestoreError('') }} /> : page==='Quick Reference' ? <QuickReference preferences={quick} onOpen={openQuick} onFavorite={favorite} onClearRecent={()=>setQuick(old=>({...old,recent:[]}))}/> : isCompendiumPage(page) ? <SrdCompendium key={page} page={page} quickTarget={quickTarget} onTargetHandled={()=>setQuickTarget(null)} quick={quick} onViewed={viewed} onFavorite={favorite} blocked={backupBusy || restoreBusy || inspectionBusy || !!management?.busy} /> : page === 'Creature Creator' ? <CreatureCreator guard={creatorGuard} blocked={backupBusy || restoreBusy || inspectionBusy || !!management?.busy}/> : page === 'Foundry Integration' ? <FoundryIntegration blocked={backupBusy || restoreBusy || inspectionBusy || !!management?.busy}/> : page === 'Content Manager' ? <ContentManager preferences={{theme,activeCampaignId:activeId,quickReference:quick}} blocked={backupBusy || restoreBusy || inspectionBusy || !!management?.busy} /> : page === 'Settings' ? <><h1>Settings</h1><section className="panel"><h2>Appearance</h2><p>Choose your preferred application theme.</p><div className="controls"><button className={theme === 'dark' ? 'primary' : 'outline'} aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button><button className={theme === 'light' ? 'primary' : 'outline'} aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>Light</button></div></section><section className="panel"><h2>Local storage</h2>{storage ? <dl className="details" style={{ overflowWrap: 'anywhere' }}><dt>Database status</dt><dd>{storage.status}</dd><dt>SQLite version</dt><dd>{storage.sqliteVersion}</dd><dt>Schema version</dt><dd>{storage.schemaVersion}</dd><dt>Installation ID</dt><dd>{storage.installationId}</dd><dt>Data directory</dt><dd>{storage.dataDirectory}</dd><dt>Database file</dt><dd>{storage.databasePath}</dd></dl> : <p role="status">{storageError ? 'Storage information unavailable.' : 'Loading storage information…'}</p>}<p className="muted">Campaign records are stored locally. Create a portable backup using Backup & Restore. Restore a compatible backup to merge campaign records.</p></section></> : page === 'About'  ? <><h1>About JDCM</h1><section className="panel"><h2>JD's Campaign Manager</h2><p>Free and open-source campaign management software in development.</p>{info ? <Versions info={info} /> : <p>{error ? 'Desktop bridge unavailable.' : 'Loading application information…'}</p>}</section></> : <><p className="eyebrow">PLANNED MODULE</p><h1>{page}</h1><section className="panel"><h2>Not implemented yet</h2><p>This workspace is reserved for a future development milestone. No records can be created or modified here yet.</p><button className="outline" onClick={() => activeCampaign ? setPage('Dashboard') : goToLibrary()}>{activeCampaign ? 'Return to dashboard' : 'All Campaigns'}</button></section></>}
           {archivePreview && <CampaignImportDialog preview={archivePreview} busy={archiveBusy} error={archiveError} onCancel={()=>{setArchivePreview(null);setArchiveError('')}} onImport={(mode,name)=>void applyCampaignImport(mode,name)} />}
           {pendingAction && <CampaignActionDialog campaign={pendingAction.campaign} action={pendingAction.action} onCancel={() => setPendingAction(null)} onPurged={result => {
             setCampaigns(previous => previous?.filter(item => item.id !== result.id) ?? [])
