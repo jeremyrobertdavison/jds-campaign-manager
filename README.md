@@ -6,6 +6,8 @@ JD's Campaign Manager is designed to provide a comprehensive, offline-capable wo
 
 ## Project status
 
+**v0.4.1 — CI Reliability and Maintenance (alpha)**
+
 **v0.4.0 — SRD and Compendiums (alpha; release candidate)**
 
 JDCM now includes a bundled, offline SRD 5.2.1 reference library, specialized compendium workspaces, structured homebrew editors, interactive dice rolling, global search and Quick Reference, and initial Foundry VTT Item interoperability. Earlier campaign management, backup/restoration, campaign archives, content packages and revision history remain available.
