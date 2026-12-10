@@ -2,6 +2,7 @@
 import { catalog, formattedSrdText, srdLabels, metadata } from './catalog'
 import type { SrdKind, SrdRecord } from './types'
 import type { ContentRecord, ContentInput, ContentKind } from '../content'
+import { componentText, legacyCreatureSections, type CreatureComponent, type CreatureActivation, type ComponentOrigin } from '../creatureDesign'
 import { mechanicalFields, validateMechanics, MAX_STRUCTURED_DESCRIPTION, itemTypes } from '../mechanics'
 
 export type WorkspaceKind = SrdKind | 'item'
@@ -105,7 +106,7 @@ export function structuredFromSrd(r:SrdRecord):ContentInput|null {
       const fact=r.layout.find(b=>b.type==='fact'&&b.text.startsWith(label+' '));if(fact&&fact.type!=='table')candidates[label.toLowerCase()]=fact.text.slice(label.length+1)
     }
     const hp=r.layout.find(b=>b.type==='fact'&&b.text.startsWith('HP '));if(hp&&hp.type!=='table')candidates.hitDice=hp.text.match(/\((.*)\)/)?.[1]??''
-    let section='';for(const b of r.layout){if(b.type==='heading'){section=b.text.toLowerCase().replace(/ /g,'');continue}if(b.type==='paragraph'&&['traits','actions','bonusactions','reactions','legendaryactions'].includes(section))candidates[section]=[candidates[section],b.text].filter(Boolean).join('\n\n')}
+    let section='';for(const b of r.layout){if(b.type==='heading'){section=b.text.toLowerCase().replace(/ /g,'');continue}if(b.type==='paragraph'&&Object.prototype.hasOwnProperty.call(legacyCreatureSections,section))candidates[section]=[candidates[section],b.text].filter(Boolean).join('\n\n')}
   }else if(kind==='item'){
     if(subtype==='weapon')candidates.damageType=e.facets.damageType?.[0]??''
     if(subtype!=='magic-item')candidates.rarity='Nonmagical'
@@ -145,7 +146,7 @@ export function homebrewEntries(records:readonly ContentRecord[]):WorkspaceEntry
         if(fields.weight)set('weightBand',band(weightValue(fields.weight),[1,5,20],['Up to 1 lb.','Over 1–5 lb.','Over 5–20 lb.','Over 20 lb.']))
       }
     }
-    return {id:r.id,name:r.name,kind,source:r.packages?.length?'package':'homebrew',fields,facets,content:r,searchText:`${r.name}\n${r.description}\n${Object.values(fields).join(' ')}\n${r.packages?.map(p=>p.name).join(' ')??''}`.toLowerCase()}
+    return {id:r.id,name:r.name,kind,source:r.packages?.length?'package':'homebrew',fields,facets,content:r,searchText:`${r.name}\n${r.description}\n${Object.values(fields).join(' ')}\n${r.mechanics?.creatureDesign?.components.map(c=>componentText(c,r.mechanics?.creatureDesign)).join(' ')??''}\n${r.packages?.map(p=>p.name).join(' ')??''}`.toLowerCase()}
   })
 }
 export const workspaceLabel=(kind:WorkspaceKind):string=>kind==='item'?'Homebrew Items':srdLabels[kind]
@@ -198,4 +199,24 @@ export function classLevelReference(record:SrdRecord,level:string):SrdRecord {
     if(include)layout.push(b)
   }
   return {...record,layout}
+}
+
+/** Explicit Creator preparation: group source paragraphs by their named leads. Preserve continuations, spell lists and section rules. */
+export function creatureDesignFromSrd(r:SrdRecord,newId:()=>string=()=>globalThis.crypto.randomUUID()):ContentInput|null {
+  if(r.kind!=='creature')return null
+  const input=structuredFromSrd(r);if(!input?.mechanics)return null
+  const fields={...input.mechanics.fields},components:CreatureComponent[]=[],sectionNotes:{activation:CreatureActivation;text:string}[]=[]
+  for(const key of Object.keys(legacyCreatureSections))delete fields[key]
+  const origin:ComponentOrigin={kind:'srd',recordId:r.id,name:r.name,attribution:metadata.attribution}
+  let activation:CreatureActivation|undefined,current:CreatureComponent|undefined
+  for(const b of r.layout){
+    if(b.type==='heading'){activation=legacyCreatureSections[b.text.toLowerCase().replace(/ /g,'') as keyof typeof legacyCreatureSections];current=undefined;continue}
+    if(!activation)continue
+    const text=b.type==='table'?[b.caption??'',...b.rows.map(row=>row.join(' | '))].filter(Boolean).join('\n'):b.text
+    if(!text.trim())continue
+    if(b.type==='paragraph'&&b.lead){const name=b.lead.replace(/\.$/,'').trim();current={id:newId(),name:name.length<=120&&name?name:`${activation} ${components.length+1}`,activation,cost:['passive','regional'].includes(activation)?0:1,description:text,activities:[],review:'manual',origin};components.push(current)}
+    else if(current)current.description+='\n\n'+text
+    else sectionNotes.push({activation,text})
+  }
+  return {...input,mechanics:validateMechanics('creature',{fields,creatureDesign:{version:1,components,sectionNotes}})}
 }

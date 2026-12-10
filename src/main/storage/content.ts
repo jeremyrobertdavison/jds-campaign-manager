@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { canonical, hash, validateInput } from './campaigns'
 import { contentKinds, type ContentInput, type ContentKind, type ContentRecord, type ContentStatus, type ContentIdentity } from '../../shared/content'
+import { cloneCreatureDesign } from '../../shared/creatureDesign'
 import { validateMechanics, MAX_STRUCTURED_DESCRIPTION } from '../../shared/mechanics'
 const catalog = '00000000-0000-4000-8000-000000000001'
 export function isContentKind(kind: unknown): kind is ContentKind { return contentKinds.some(k => k === kind) }
@@ -42,6 +43,7 @@ export function saveContent(db: DatabaseSync, raw: unknown, existing?: unknown):
   try {
     const old=expected ? listContent(db).find(r=>r.id===expected!.id) : undefined
     if (expected && (!old || old.revisionId!==expected.revisionId || old.kind!==input.kind || old.status!=='active')) throw new Error('Content changed or is unavailable. Reload before editing.')
+    if(old?.mechanics?.creatureDesign&&!input.mechanics?.creatureDesign)throw new Error('Creature components must be preserved when editing.')
     if(old?.mechanics&&!input.mechanics)throw new Error('Mechanical properties must be preserved when editing structured content.')
     if (old && old.name===input.name && old.description===input.description && canonical(old.mechanics??null)===canonical(input.mechanics??null)) { db.exec('COMMIT'); return old }
     const id=old?.id??randomUUID(), revisionId=randomUUID(), now=new Date().toISOString()
@@ -74,5 +76,5 @@ export function parseContentIdentity(raw:unknown):ContentIdentity {
 export function duplicateContent(db:DatabaseSync,raw:unknown):ContentRecord {
   const expected=parseContentIdentity(raw), old=listContent(db).find(r=>r.id===expected.id)
   if(!old||old.revisionId!==expected.revisionId||old.status!=='active')throw new Error('Content changed or is unavailable.')
-  return saveContent(db,{kind:old.kind,name:old.name.slice(0,112).replace(/[\uD800-\uDBFF]$/,'')+' (Copy)',description:old.description,mechanics:old.mechanics})
+  return saveContent(db,{kind:old.kind,name:old.name.slice(0,112).replace(/[\uD800-\uDBFF]$/,'')+' (Copy)',description:old.description,mechanics:old.mechanics?.creatureDesign?{...old.mechanics,creatureDesign:cloneCreatureDesign(old.mechanics.creatureDesign,randomUUID)}:old.mechanics})
 }
