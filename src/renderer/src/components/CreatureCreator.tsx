@@ -40,7 +40,8 @@ export default function CreatureCreator({blocked,guard,incoming,onIncomingHandle
  function addBundle(b:AbilityBundle):void {if(busy||blocked)return;try{updateDesign(addAbilityBundle(design,b));setNotice('Added ability and any required dependencies.');setError('');setTab('Components')}catch(e){setError(message(e))}}
  function addAbility(c:CreatureComponent):void {if(busy||blocked)return;try{updateDesign(addLibraryAbility(design,c));setNotice(`Added ${c.name}.`);setError('');setTab('Components')}catch(e){setError(message(e))}}
  const dirty=needsSave||creatureDraftDirty(draft,baseline),design=draft.mechanics.creatureDesign,fields=draft.mechanics.fields,stats=derivedCreatureStats(fields)
- useEffect(()=>{if(incoming&&!blocked&&!busy){addBundle(incoming);onIncomingHandled?.()}},[incoming,blocked,busy])
+ const handledIncoming=useRef<AbilityBundle|null>(null)
+ useEffect(()=>{if(!incoming){handledIncoming.current=null;return}if(!blocked&&!busy&&handledIncoming.current!==incoming){handledIncoming.current=incoming;addBundle(incoming);onIncomingHandled?.()}},[incoming,blocked,busy])
  function navigate(next:()=>void):void {if(saving.current)return;if(dirty)setPending({next});else next()}
  useLayoutEffect(()=>{guard.current=navigate;return()=>{guard.current=null}},[guard,dirty])
  function install(next:CreatureDraft,existing?:ContentIdentity,unsaved=false):void {setDraft(next);setBaseline(next);setNeedsSave(unsaved);setIdentity(existing);setTab('Statistics');setEditing(null);setMechanicalEdit(null);setCreating(false);setTemplateEdit(null);setError('');setNotice('');setPicker(null)}
