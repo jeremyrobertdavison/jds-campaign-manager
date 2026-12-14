@@ -129,7 +129,7 @@ export function structuredFromSrd(r:SrdRecord):ContentInput|null {
   return {kind,name,description,mechanics:validateMechanics(kind,{fields})}
 }
 export function homebrewEntries(records:readonly ContentRecord[]):WorkspaceEntry[]{
-  return records.filter(r=>r.status==='active').map(r=>{
+  return records.filter(r=>r.status==='active'&&r.mechanics?.fields.abilityTemplate!=='Yes').map(r=>{
     const fields={...r.mechanics?.fields},kind:WorkspaceKind=r.kind==='item'&&itemTypes.some(t=>t===fields.itemType)?fields.itemType as WorkspaceKind:r.kind
     const facets:Record<string,string[]>={};const set=(key:string,values:string|string[])=>{const list=unique(typeof values==='string'?[values]:values);if(list.length)facets[key]=list}
     if(r.mechanics){
