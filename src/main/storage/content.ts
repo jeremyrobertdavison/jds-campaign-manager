@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { canonical, hash, validateInput } from './campaigns'
 import { contentKinds, type ContentInput, type ContentKind, type ContentRecord, type ContentStatus, type ContentIdentity } from '../../shared/content'
+import { artworkReferences } from '../../shared/creatureArtwork'
+import { registerBanner, type ManagedBanner } from './bannerAssets'
 import { cloneCreatureDesign } from '../../shared/creatureDesign'
 import { validateMechanics, MAX_STRUCTURED_DESCRIPTION } from '../../shared/mechanics'
 const catalog = '00000000-0000-4000-8000-000000000001'
@@ -16,7 +18,7 @@ export function validateContent(raw: unknown): ContentInput {
   return {kind,name:input.name.trim(),description,...(mechanics===undefined?{}:{mechanics:validateMechanics(kind,mechanics)})}
 }
 export function contentBody(input: ContentInput, lifecycle:ContentStatus = 'active') {
-  return {name:input.name,lifecycle,visibility:{mode:'dm_only'},source:{kind:'homebrew',license:null},tags:[],aliases:[],data:{format:input.mechanics?'structured-v1':'draft-v1',description:input.description,rules_profile:'dnd-2024',...(input.mechanics?{mechanics:input.mechanics}:{})},links:[],assets:[]}
+  return {name:input.name,lifecycle,visibility:{mode:'dm_only'},source:{kind:'homebrew',license:null},tags:[],aliases:[],data:{format:input.mechanics?'structured-v1':'draft-v1',description:input.description,rules_profile:'dnd-2024',...(input.mechanics?{mechanics:input.mechanics}:{})},links:[],assets:input.kind==='creature'?artworkReferences(input.mechanics?.fields??{}):[]}
 }
 export function listContent(db: DatabaseSync): ContentRecord[] {
   return db.prepare(`SELECT r.record_id AS id,r.type_key AS kind,r.created_at AS createdAt,v.revision_id AS revisionId,v.created_at AS updatedAt,v.envelope_json AS envelope,
@@ -30,7 +32,7 @@ export function listContent(db: DatabaseSync): ContentRecord[] {
     return {...input,status,id:String(row.id),revisionId:String(row.revisionId),createdAt:String(row.createdAt),updatedAt:String(row.updatedAt),hasRevisionConflict:Number(row.tips)>1, ...(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='package_membership'").get() ? {packages: db.prepare('SELECT metadata_json FROM package_membership WHERE record_id=? ORDER BY package_id,package_version').all(row.id as string).map(r=>JSON.parse(String(r.metadata_json)))} : {})}
   })
 }
-export function saveContent(db: DatabaseSync, raw: unknown, existing?: unknown): ContentRecord {
+export function saveContent(db: DatabaseSync, raw: unknown, existing?: unknown, artwork:ManagedBanner[]=[]): ContentRecord {
   const input=validateContent(raw)
   let expected: {id:string;revisionId:string} | undefined
   if (existing!==undefined) {
@@ -51,10 +53,13 @@ export function saveContent(db: DatabaseSync, raw: unknown, existing?: unknown):
     if(typeof origin!=='string') throw new Error('Installation metadata unavailable.')
     const sequence=old ? Number(db.prepare('SELECT sequence_hint FROM revisions WHERE revision_id=?').get(old.revisionId)?.sequence_hint)+1 : 1
     const identity={type:input.kind,scope_id:catalog,schema_version:1,content:contentBody(input)}
+    for(const asset of artwork){if(!identity.content.assets.some(a=>a.asset_id===asset.assetId))throw new Error('Unassigned artwork.');registerBanner(db,asset,now)}
+    for(const ref of identity.content.assets)if(!db.prepare("SELECT 1 FROM assets a WHERE a.asset_id=? AND (EXISTS(SELECT 1 FROM revision_assets ra JOIN revisions v ON v.revision_id=ra.revision_id JOIN records r ON r.record_id=v.record_id WHERE ra.asset_id=a.asset_id AND r.type_key='creature') OR a.asset_id IN (SELECT asset_id FROM assets WHERE asset_id=?))").get(ref.asset_id,artwork.find(a=>a.assetId===ref.asset_id)?.assetId??''))throw new Error('Creature artwork unavailable.')
     const contentHash=hash(identity), rev={...identity,record_id:id,revision_id:revisionId,parent_revision_ids:old?[old.revisionId]:[],hash_version:1,origin_installation_id:origin,created_at:now,sequence_hint:sequence,content_hash:contentHash}
     const revisionHash=hash(rev)
     if(!old) db.prepare('INSERT INTO records VALUES (?,?,?,?)').run(id,input.kind,catalog,now)
     db.prepare('INSERT INTO revisions(revision_id,record_id,record_schema_version,hash_version,content_hash,revision_hash,origin_installation_id,created_at,sequence_hint,envelope_json) VALUES (?,?,1,1,?,?,?,?,?,?)').run(revisionId,id,contentHash,revisionHash,origin,now,sequence,canonical({...rev,revision_hash:revisionHash}))
+    for(const a of identity.content.assets)db.prepare('INSERT INTO revision_assets VALUES (?,?,?,?,?)').run(revisionId,a.reference_id,a.asset_id,a.role,a.visibility)
     if(old) db.prepare('INSERT INTO revision_parents VALUES (?,?,?)').run(id,revisionId,old.revisionId)
     db.prepare('INSERT INTO record_heads VALUES (?,?) ON CONFLICT(record_id) DO UPDATE SET revision_id=excluded.revision_id').run(id,revisionId)
     db.prepare(`INSERT INTO record_index(record_id,revision_id,name,sort_name,lifecycle,visibility) VALUES (?,?,?,?,'active','dm_only') ON CONFLICT(record_id) DO UPDATE SET revision_id=excluded.revision_id,name=excluded.name,sort_name=excluded.sort_name`).run(id,revisionId,input.name,input.name.toLowerCase())
