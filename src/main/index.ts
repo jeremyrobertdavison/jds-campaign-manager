@@ -339,7 +339,7 @@ void app.whenReady().then(async () => {
   })
 
   ipcMain.handle('jdcm:duplicate-content',(event,raw:unknown)=>{validateSender(event);requireWritableStorage();if(!storage)throw new Error('Storage unavailable');return duplicateContent(storage.db,raw)})
-  ipcMain.handle('jdcm:administer-content',(event,raw:unknown,action:unknown,confirmation:unknown)=>{validateSender(event);requireWritableStorage();if(!storage)throw new Error('Storage unavailable');return administerContent(storage.db,raw,action,confirmation)})
+  ipcMain.handle('jdcm:administer-content',(event,raw:unknown,action:unknown,confirmation:unknown)=>{validateSender(event);requireWritableStorage();if(!storage)throw new Error('Storage unavailable');return administerContent(storage.db,raw,action,confirmation,dataRoot)})
   ipcMain.handle('jdcm:list-revisions',(event,id:unknown)=>{validateSender(event);if(!storage)throw new Error('Storage unavailable');return listRevisions(storage.db,id)})
   ipcMain.handle('jdcm:apply-revision',(event,id:unknown,raw:unknown)=>{validateSender(event);requireWritableStorage();if(!storage)throw new Error('Storage unavailable');return applyRevision(storage.db,id,raw)})
   ipcMain.handle('jdcm:list-content', event => { validateSender(event); if (!storage) throw new Error('Storage unavailable'); return listContent(storage.db) })
