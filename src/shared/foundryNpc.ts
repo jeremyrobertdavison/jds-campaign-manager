@@ -8,7 +8,7 @@ import { tokenSettings } from './creatureArtwork'
 
 type Json=Record<string,unknown>
 export interface FoundryNpcItem {_id:string;name:string;type:'feat';system:Json&{activities:Record<string,Json>};effects:never[];flags:Json}
-export interface FoundryNpcActor {name:string;type:'npc';system:Json;prototypeToken:Json;items:FoundryNpcItem[];effects:never[];flags:Json}
+export interface FoundryNpcActor {img?:string;name:string;type:'npc';system:Json;prototypeToken:Json;items:FoundryNpcItem[];effects:never[];flags:Json}
 export interface FoundryNpcConversion {actor:FoundryNpcActor;warnings:string[]}
 const html=(text:string)=>'<p>'+text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;').replace(/@(?=[A-Za-z]+\[)/g,'＠').replace(/\[\[/g,'［［').replace(/\n/g,'<br>')+'</p>'
 const formula=(r:RollValue)=>r.kind==='fixed'?String(r.value):r.formula.replace(/−/g,'-').replace(/d%/gi,'d100')
@@ -100,4 +100,12 @@ export function exportFoundryNpc(input:ContentInput,profile:FoundryProfile,prove
  if(design.components.some(c=>c.activation==='lair'))warnings.push('Lair initiative and encounter context require manual configuration.')
  const items=design.components.map((c,i)=>convertComponent(c,design,i,profile,provenance,warnings))
  return {actor:{name:input.name,type:'npc',system:{abilities,attributes,details,traits,resources},prototypeToken,items,effects:[],flags:provenance?{jdcm:{profile,systemVersion:foundryProfiles[profile]}}:{}},warnings:[...new Set(warnings)]}
+}
+
+export interface FoundryNpcExportOptions {profile:FoundryProfile;portrait:boolean;token:boolean;provenance:boolean}
+export function validateFoundryNpcOptions(raw:unknown):FoundryNpcExportOptions {
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('Invalid NPC export options.')
+ const o=raw as Record<string,unknown>
+ if(Object.keys(o).some(k=>!['profile','portrait','token','provenance'].includes(k))||typeof o.profile!=='string'||!Object.prototype.hasOwnProperty.call(foundryProfiles,o.profile)||typeof o.portrait!=='boolean'||typeof o.token!=='boolean'||typeof o.provenance!=='boolean')throw new Error('Invalid NPC export options.')
+ return {profile:o.profile as FoundryProfile,portrait:o.portrait,token:o.token,provenance:o.provenance}
 }
