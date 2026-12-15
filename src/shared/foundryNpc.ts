@@ -2,7 +2,7 @@
 import type { ContentInput } from './content'
 import { foundryProfiles, type FoundryProfile } from './foundry'
 import { validateMechanics } from './mechanics'
-import { abilityKeys, componentText, creatureDamageTypes, derivedCreatureStats, upgradeLegacyCreature, type CreatureActivity, type CreatureComponent, type CreatureDesign, type RollValue, type TargetDetails } from './creatureDesign'
+import { abilityKeys, componentText, creatureDamageTypes, derivedCreatureStats, upgradeLegacyCreature, type CreatureComponent, type CreatureDesign, type RollValue, type TargetDetails } from './creatureDesign'
 import { prepareLibraryAbility } from './abilityLibrary'
 import { tokenSettings } from './creatureArtwork'
 
