@@ -12,7 +12,7 @@ export function crOptions(fields:Readonly<Record<string,string>>):CrOptions {
 }
 type Effect={damage:number;healing:number;temporary:number;attackWeight:number;attackSum:number;saveWeight:number;saveSum:number}
 const empty=():Effect=>({damage:0,healing:0,temporary:0,attackWeight:0,attackSum:0,saveWeight:0,saveSum:0})
-function plus(a:Effect,b:Effect,n=1):Effect{return {damage:a.damage+b.damage*n,healing:a.healing+b.healing*n,temporary:Math.max(a.temporary,b.temporary*n),attackWeight:a.attackWeight+b.attackWeight*n,attackSum:a.attackSum+b.attackSum*n,saveWeight:a.saveWeight+b.saveWeight*n,saveSum:a.saveSum+b.saveSum*n}}
+function plus(a:Effect,b:Effect,n=1):Effect{return {damage:a.damage+b.damage*n,healing:a.healing+b.healing*n,temporary:Math.max(a.temporary,b.temporary*Math.min(1,n)),attackWeight:a.attackWeight+b.attackWeight*n,attackSum:a.attackSum+b.attackSum*n,saveWeight:a.saveWeight+b.saveWeight*n,saveSum:a.saveSum+b.saveSum*n}}
 export interface CrUse {name:string;activation:string;uses:number;damage:number;healing:number}
 export interface CombatProfile {dpr:number;healing:number;temporary:number;attackBonus?:number;saveDc?:number;attackWeight:number;saveWeight:number;roundDamage:number[];uses:CrUse[];warnings:string[];hasOffense:boolean}
 const positive=(n:number)=>Math.max(0,n)
@@ -132,16 +132,20 @@ function nearest(value:number,refs:readonly CrBenchmark[],key:'hp'|'dpr'):number
 }
 const adjusted=(i:number,change:number)=>Math.max(0,Math.min(crLabels.length-1,i+Math.trunc(change/2)))
 export function estimateChallenge(fields:Readonly<Record<string,string>>,design:CreatureDesign,refs:readonly CrBenchmark[],options=crOptions(fields)):CrEstimate {
+ if(refs.length!==crLabels.length||refs.some((r,i)=>r.cr!==crLabels[i]||[r.hp,r.ac,r.dpr,r.attack,r.dc].some(v=>!Number.isFinite(v)||v<0)))throw new Error('Invalid CR benchmark ladder.')
  const combat=combatProfile(design,options),defense=defenseProfile(fields,combat),warnings=[...combat.warnings,...defense.warnings]
+ if(refs.reduce((n,r)=>n+r.offenseSamples,0)===0)warnings.push('No eligible SRD offense samples; offensive references use fallback heuristics.')
  let o:number|undefined,d:number|undefined,offenseReference:CrBenchmark|undefined,defenseReference:CrBenchmark|undefined
  if(combat.hasOffense){const base=nearest(combat.dpr,refs,'dpr');offenseReference=refs[base]
   const w=combat.attackWeight+combat.saveWeight
   const delta=w?((combat.attackBonus??0)-offenseReference.attack)*combat.attackWeight/w+((combat.saveDc??0)-offenseReference.dc)*combat.saveWeight/w:0
   o=adjusted(base,delta)
-  if(!offenseReference.offenseSamples)warnings.push('Offensive benchmark uses an interpolated or extrapolated reference, not a direct sample at this CR.')
+  if(offenseReference.offenseSamples===0)warnings.push('Offensive benchmark uses an interpolated, extrapolated or fallback reference, not a direct sample at this CR.')
+  else if(offenseReference.offenseSamples<3)warnings.push('Offensive benchmark has fewer than three direct samples.')
  }else warnings.push('No modeled offensive or explicit non-damage activities; offensive CR is unavailable.')
  if(defense.effectiveHp!==undefined&&defense.ac!==undefined){const base=nearest(defense.effectiveHp,refs,'hp');defenseReference=refs[base];d=adjusted(base,defense.ac-defenseReference.ac)
-  if(!defenseReference.defenseSamples)warnings.push('Defensive benchmark uses an interpolated or extrapolated reference.')
+  if(!defenseReference.defenseSamples)warnings.push('Defensive benchmark uses an interpolated, extrapolated or fallback reference.')
+  else if(defenseReference.defenseSamples<3)warnings.push('Defensive benchmark has fewer than three direct samples.')
  }
  const recommended=o===undefined||d===undefined?undefined:crLabels.reduce((best,cr)=>Math.abs(crValue(cr)-(crValue(crLabels[o!])+crValue(crLabels[d!]))/2)<Math.abs(crValue(best)-(crValue(crLabels[o!])+crValue(crLabels[d!]))/2)?cr:best,crLabels[0])
  if(combat.dpr>refs[refs.length-1].dpr||((defense.effectiveHp??0)>refs[refs.length-1].hp))warnings.push('One or more statistics exceed the benchmark range; CR is capped at 30.')
