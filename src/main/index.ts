@@ -1,3 +1,5 @@
+import { resolveFoundryCreature, writeFoundryNpcArchive } from './foundryNpcFiles'
+import { validateFoundryNpcOptions } from '../shared/foundryNpc'
 import { readFoundryFile, writeFoundryFiles } from './foundryFiles'
 import { foundryProfiles, supportedFoundry, type FoundryProfile, type FoundryPreview } from '../shared/foundry'
 import { referenceEntries, homebrewEntries } from '../shared/srd/workspaces'
@@ -141,6 +143,13 @@ void app.whenReady().then(async () => {
     clipboard.writeText(value)
   })
 
+  ipcMain.handle('jdcm:export-foundry-npc',async(event,identity:unknown,raw:unknown)=>{
+    validateSender(event);if(!storage||backupInProgress||inspectionInProgress)throw new Error('Storage unavailable or busy.')
+    const options=validateFoundryNpcOptions(raw);resolveFoundryCreature(storage.db,identity)
+    const window=BrowserWindow.fromWebContents(event.sender);if(!window)throw new Error('Window unavailable.')
+    inspectionInProgress=true
+    try{const result=await dialog.showSaveDialog(window,{title:'Export Foundry NPC',defaultPath:join(dataRoot,'exports','Foundry-NPC.zip'),filters:[{name:'Foundry NPC archive',extensions:['zip']}]});if(result.canceled||!result.filePath)return null;const path=result.filePath.toLowerCase().endsWith('.zip')?result.filePath:result.filePath+'.zip';return await writeFoundryNpcArchive(storage.db,dataRoot,path,identity,options)}finally{inspectionInProgress=false}
+  })
   ipcMain.handle('jdcm:export-foundry',async(event,keys:unknown,profile:unknown,provenance:unknown)=>{
     validateSender(event);if(!storage||backupInProgress||inspectionInProgress)throw new Error('Storage unavailable or busy.')
     if(!Array.isArray(keys)||keys.length<1||keys.length>500||keys.some(k=>typeof k!=='string')||new Set(keys).size!==keys.length||typeof profile!=='string'||!Object.prototype.hasOwnProperty.call(foundryProfiles,profile)||typeof provenance!=='boolean')throw new Error('Invalid Foundry export selection.')
