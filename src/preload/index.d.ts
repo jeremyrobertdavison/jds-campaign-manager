@@ -23,6 +23,7 @@ export interface StorageInfo {
 declare global {
   interface Window {
     jdcm: {
+      exportFoundryNpc:(identity:ContentIdentity,options:import('../shared/foundryNpc').FoundryNpcExportOptions)=>Promise<{path:string;count:number;artworkCount:number;warnings:string[]}|null>
       exportFoundry: (keys:string[],profile:import('../shared/foundry').FoundryProfile,provenance:boolean) => Promise<{path:string;count:number}|null>
       previewFoundry: () => Promise<(import('../shared/foundry').FoundryPreview & {token:string})|null>
       importFoundry: (token:string) => Promise<ContentRecord>
