@@ -58,7 +58,7 @@ it('round trips creature artwork through backup and selected content package',as
   const p=storeBanner(root,png,1,1),t=storeBanner(root,png,1,1),d=newCreatureDraft()
   d.mechanics.fields={artPortraitId:p.assetId,artTokenId:t.assetId,artTokenWidth:'2',artPortraitLicense:'CC0'}
   const saved=saveContent(db,d,undefined,[p,t])
-  const backup=join(root,'exports','art.jdcbak')
+  const backup=join(root,'backups','art.jdcbak')
   await createBackup(db,root,backup,'0.5.0',prefs)
   const preview=await previewRestore(target,dest,backup)
   await restoreBackup(target,dest,backup,preview.token,'0.5.0',prefs,false)
