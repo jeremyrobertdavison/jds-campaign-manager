@@ -20,6 +20,7 @@ import { inspectBackup } from './backup/inspectBackup'
 import { previewRestore, restoreBackup, previewCampaignImport } from './backup/restoreBackup'
 import type { CampaignArchivePreview, RestorePreview, BackupPreferences, BackupKind, BackupResult } from '../shared/backup'
 import { chooseBanner, prepareBanner, settingsInput } from './bannerPicker'
+import { saveCreatureArtwork, loadCreatureArtwork } from './creatureArtwork'
 import { loadCampaignBanner } from './storage/bannerAssets'
 import { createCampaign, listCampaigns, updateCampaign, listCampaignActivity, changeCampaignStatus, purgeCampaign } from './storage/campaigns'
 import { pathToFileURL } from 'node:url'
@@ -342,6 +343,8 @@ void app.whenReady().then(async () => {
   ipcMain.handle('jdcm:list-revisions',(event,id:unknown)=>{validateSender(event);if(!storage)throw new Error('Storage unavailable');return listRevisions(storage.db,id)})
   ipcMain.handle('jdcm:apply-revision',(event,id:unknown,raw:unknown)=>{validateSender(event);requireWritableStorage();if(!storage)throw new Error('Storage unavailable');return applyRevision(storage.db,id,raw)})
   ipcMain.handle('jdcm:list-content', event => { validateSender(event); if (!storage) throw new Error('Storage unavailable'); return listContent(storage.db) })
+  ipcMain.handle('jdcm:save-creature-artwork',(event,raw:unknown,existing:unknown,changes:unknown)=>{validateSender(event);requireWritableStorage();if(!storage)throw new Error('Storage unavailable');return saveCreatureArtwork(storage.db,dataRoot,raw,existing,changes)})
+  ipcMain.handle('jdcm:get-creature-artwork',(event,id:unknown)=>{validateSender(event);if(!storage)throw new Error('Storage unavailable');return loadCreatureArtwork(storage.db,dataRoot,id)})
   ipcMain.handle('jdcm:save-content', (event, raw: unknown, existing?: unknown) => { validateSender(event); requireWritableStorage(); if (!storage) throw new Error('Storage unavailable'); return saveContent(storage.db,raw,existing) })
 
   ipcMain.handle('jdcm:list-campaigns', (event) => {
