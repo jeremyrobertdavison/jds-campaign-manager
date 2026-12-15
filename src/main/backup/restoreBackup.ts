@@ -72,7 +72,8 @@ function validateSource(db: DatabaseSync): void {
     const revisionHash = hash(identity)
     if (r.record_schema_version !== 1 || r.hash_version !== 1 || r.content_hash !== identity.content_hash || r.revision_hash !== revisionHash || canonical({...identity,revision_hash:revisionHash}) !== r.envelope_json || !Number.isFinite(Date.parse(String(r.created_at))) || (!parentIds.length && r.sequence_hint !== 1)) throw new Error('Backup revision hash or metadata mismatch.')
     const actual = projections.filter(p=>p.revision_id===r.revision_id).map(({reference_id,asset_id,role,visibility})=>({reference_id,asset_id,role,visibility}))
-    same(actual,c.assets,'Backup artwork projection mismatch.')
+    const byReference=(a:{reference_id:string},b:{reference_id:string})=>a.reference_id.localeCompare(b.reference_id)
+    same([...actual].sort((a,b)=>String(a.reference_id).localeCompare(String(b.reference_id))),[...c.assets].sort(byReference),'Backup artwork projection mismatch.')
   }
   for (const h of heads) {
     const r = revisions.find(r=>r.revision_id===h.revision_id && r.record_id===h.record_id), i = indexes.find(i=>i.record_id===h.record_id)
