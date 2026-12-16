@@ -4,6 +4,7 @@ import { foundryProfiles, type FoundryProfile } from './foundry'
 import { validateMechanics } from './mechanics'
 import { abilityKeys, componentText, creatureDamageTypes, derivedCreatureStats, upgradeLegacyCreature, type CreatureComponent, type CreatureDesign, type RollValue, type TargetDetails } from './creatureDesign'
 import { prepareLibraryAbility } from './abilityLibrary'
+import { metadata } from './srd/catalog'
 import { tokenSettings } from './creatureArtwork'
 
 type Json=Record<string,unknown>
@@ -60,7 +61,7 @@ function convertComponent(c:CreatureComponent,design:CreatureDesign,index:number
   }
   if(!c.activities.length){warn('No structured activities; exported as a descriptive feature with a manual use control.');add('utility',c.name)}
  }
- return {_id:'I'+String(index+1).padStart(15,'0'),name:c.name,type:'feat',system:{type:{value:'monster'},description:{value:html(componentText(c,design)),chat:''},activities,uses},effects:[],flags:provenance?{jdcm:{componentId:c.id,activation:c.activation,profile,...(c.origin?{origin:c.origin}:{})}}:{}}
+ return {_id:'I'+String(index+1).padStart(15,'0'),name:c.name,type:'feat',system:{type:{value:'monster'},description:{value:html([componentText(c,design),c.origin?.kind==='srd'?'Adapted from SRD 5.2.1: '+c.origin.name+'\n'+metadata.attribution:c.origin?.attribution??''].filter(Boolean).join('\n\n')),chat:''},activities,uses},effects:[],flags:provenance?{jdcm:{componentId:c.id,activation:c.activation,profile,...(c.origin?{origin:c.origin}:{})}}:{}}
 }
 /** Pure NPC conversion. No active effects, scripts, remote assets or macros. */
 export function exportFoundryNpc(input:ContentInput,profile:FoundryProfile,provenance=true):FoundryNpcConversion{
