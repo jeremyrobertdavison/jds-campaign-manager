@@ -12,7 +12,7 @@ import { createContentSnapshot } from '../../src/main/backup/campaignSnapshot'
 import { createBackup } from '../../src/main/backup/createBackup'
 import { exportContentPackage } from '../../src/main/backup/contentPackage'
 import { previewRestore, previewPackageImport, restoreBackup } from '../../src/main/backup/restoreBackup'
-import { artworkReferences, squareCrop, tokenSettings } from '../../src/shared/creatureArtwork'
+import { artworkReferences, squareCrop, tokenSettings, normalizedPngDimensions } from '../../src/shared/creatureArtwork'
 import { validateMechanics } from '../../src/shared/mechanics'
 import { newCreatureDraft } from '../../src/shared/creatureWorkspace'
 const png={originalName:'pixel.png',mediaType:'image/png' as const,base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jS8sAAAAASUVORK5CYII='}
@@ -72,3 +72,9 @@ it('round trips creature artwork through backup and selected content package',as
   expect(target.prepare('PRAGMA foreign_key_check').all()).toEqual([])
  }finally{db.close();target.close();for(const p of [root,dest])rmSync(p,{recursive:true,force:true,maxRetries:5,retryDelay:100})}
 },30000)
+
+it('rejects oversized PNG dimensions before decoding',()=>{
+ const bytes=Buffer.from(png.base64,'base64');expect(normalizedPngDimensions(bytes)).toEqual({width:1,height:1})
+ const oversized=Buffer.from(bytes);oversized.writeUInt32BE(50000,16);expect(()=>normalizedPngDimensions(oversized)).toThrow()
+ expect(()=>normalizedPngDimensions(bytes.subarray(0,20))).toThrow()
+})
