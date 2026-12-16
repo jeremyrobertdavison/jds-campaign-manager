@@ -3,7 +3,7 @@ import { nativeImage } from 'electron'
 import type { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { artworkRoles, artworkIdKey, artworkUuid } from '../shared/creatureArtwork'
+import { artworkRoles, artworkIdKey, artworkUuid, normalizedPngDimensions } from '../shared/creatureArtwork'
 import { validateContent, saveContent } from './storage/content'
 import { decodeBannerDraft, detectBannerType, readBoundedImage, storeBanner, type ManagedBanner } from './storage/bannerAssets'
 
@@ -17,10 +17,11 @@ export function saveCreatureArtwork(db:DatabaseSync,root:string,raw:unknown,exis
   if(draft===undefined)continue
   const {bytes,draft:validated}=decodeBannerDraft(draft)
   if(validated.mediaType!=='image/png')throw new Error('Creature artwork must be normalized to PNG.')
+  const expected=normalizedPngDimensions(bytes)
   const img=nativeImage.createFromBuffer(bytes)
   if(img.isEmpty())throw new Error('Invalid artwork image.')
   const {width,height}=img.getSize()
-  if(width>2048||height>2048||width<1||height<1)throw new Error('Normalized artwork must be at most 2048 pixels per side.')
+  if(width!==expected.width||height!==expected.height)throw new Error('Normalized artwork must be at most 2048 pixels per side.')
   const asset=storeBanner(root,validated,width,height)
   fields[artworkIdKey(role)]=asset.assetId;assets.push(asset)
  }
