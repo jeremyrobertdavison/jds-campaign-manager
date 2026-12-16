@@ -4,6 +4,29 @@ Significant changes to JD's Campaign Manager are recorded here. Application vers
 
 ## [Unreleased]
 
+## [0.5.0] — Creature Creator (alpha release candidate)
+
+### Added
+- Dedicated Creature Creator with live stat blocks, independent cloning/reskinning, structured activities and reusable ability templates.
+- Ability drag-and-drop, mechanical editing, dependency-aware multiattack transfers and direct Bestiary transfers.
+- Advisory CR analysis with configurable combat assumptions, SRD-derived benchmarks and explicit DM approval.
+- Managed portraits and tokens, local image import and crop controls, attribution, revision history and portable artwork.
+- Native Foundry NPC Actor export with embedded Items and Activities, version profiles, artwork ZIP export and compatibility warnings.
+
+### Changed
+- Content package snapshots include selected creature artwork and historical references; permanent deletion protects shared assets.
+- PNG dimensions are bounded before native decoding; SRD attribution survives optional Foundry provenance removal.
+- No new dependencies or database migration. New structured records must not be edited by older releases.
+
+### Validation
+- Maintainer-reported 175/175 Stage 3–6 manual checks; Foundry V12, V13 and V14 tested for the reported workflows.
+- Baseline 210/210 unit tests and Windows production build passed CI. Two release-hardening tests added; final candidate CI and installer acceptance pending.
+
+### Known limitations
+- CR is an advisory heuristic, not an official or calibrated difficulty guarantee.
+- Conditional effects, automated multiattack execution, complex targeting and custom skill/save bonuses require manual handling in Foundry.
+- Public binary distribution is gated on fresh dependency, runtime and installer licensing/security review. See release validation documentation.
+
 ## [0.4.1] — CI Reliability and Maintenance
 
 ### Fixed
