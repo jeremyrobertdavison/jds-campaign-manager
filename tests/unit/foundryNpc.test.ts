@@ -63,7 +63,8 @@ it('exports saved artwork with matching relative paths, rejects stale revision a
   Object.assign(d.mechanics.fields,{artPortraitId:p.assetId,artTokenId:t.assetId,artPortraitArtist:'Artist'})
   const record=saveContent(db,d,undefined,[p,t]),identity={id:record.id,revisionId:record.revisionId},path=join(dir,'npc.zip')
   expect((await writeFoundryNpcArchive(db,root,path,identity,options)).artworkCount).toBe(2)
-  const zip=await ZipReader.create(path)
+  await expect(ZipReader.create(path)).rejects.toThrow('Invalid or duplicate backup path.')
+  const zip=await ZipReader.createFoundryNpc(path)
   try{
    const actor=JSON.parse((await zip.metadata('actor.json')).bytes.toString('utf8'))
    expect(actor.img).toBe('jdcm-assets/'+p.assetId+'.png')
@@ -73,7 +74,10 @@ it('exports saved artwork with matching relative paths, rejects stale revision a
    expect((await zip.metadata('README.txt')).bytes.toString('utf8')).toContain('Artist: Artist')
   }finally{await zip.close()}
   await expect(writeFoundryNpcArchive(db,root,path,identity,options)).rejects.toThrow()
-  expect((await writeFoundryNpcArchive(db,root,join(dir,'noart.zip'),identity,{...options,portrait:false,token:false})).artworkCount).toBe(0)
+  const noart=join(dir,'noart.zip')
+  expect((await writeFoundryNpcArchive(db,root,noart,identity,{...options,portrait:false,token:false})).artworkCount).toBe(0)
+  const empty=await ZipReader.createFoundryNpc(noart)
+  try{expect(empty.paths.sort()).toEqual(['README.txt','actor.json'])}finally{await empty.close()}
   saveContent(db,{...d,name:'Updated'},identity)
   await expect(writeFoundryNpcArchive(db,root,join(dir,'stale.zip'),identity,options)).rejects.toThrow()
  }finally{db.close();rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100})}
