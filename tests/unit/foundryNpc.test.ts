@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { it, expect } from 'vitest'
 import { exportFoundryNpc, validateFoundryNpcOptions } from '../../src/shared/foundryNpc'
+import { metadata } from '../../src/shared/srd/catalog'
 import { newCreatureDraft } from '../../src/shared/creatureWorkspace'
 import { newAbility } from '../../src/shared/abilityTemplates'
 import { newActivity } from '../../src/shared/abilityEditor'
@@ -81,4 +82,10 @@ it('exports saved artwork with matching relative paths, rejects stale revision a
   saveContent(db,{...d,name:'Updated'},identity)
   await expect(writeFoundryNpcArchive(db,root,join(dir,'stale.zip'),identity,options)).rejects.toThrow()
  }finally{db.close();rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100})}
+})
+
+it('retains SRD attribution in copied ability descriptions when optional flags are disabled',()=>{
+ const d=sample(),c=d.mechanics.creatureDesign.components[0]
+ c.origin={kind:'srd',recordId:'example',name:'SRD example',attribution:metadata.attribution}
+ for(const profile of ['12','13','14'] as const){const {actor}=exportFoundryNpc(d,profile,false);expect(actor.items[0].flags).toEqual({});expect(JSON.stringify(actor.items[0].system.description)).toContain('Creative Commons Attribution');expect(JSON.stringify(actor.items[0].system.description)).toContain('Adapted from SRD 5.2.1')}
 })
