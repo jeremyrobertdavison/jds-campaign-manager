@@ -6,17 +6,25 @@ JD's Campaign Manager is designed to provide a comprehensive, offline-capable wo
 
 ## Project status
 
-**v0.4.1 — CI Reliability and Maintenance (alpha)**
+**v0.5.0 — Creature Creator (alpha release candidate)**
 
-**v0.4.0 — SRD and Compendiums (alpha; release candidate)**
+JDCM now includes an offline Creature Creator, reusable mechanical ability library, advisory Challenge Rating analysis, managed creature artwork and native Foundry NPC Actor export. Existing campaign management, SRD 5.2.1 compendiums, Item interoperability, backups, content packages and revision history remain available.
 
-JDCM now includes a bundled, offline SRD 5.2.1 reference library, specialized compendium workspaces, structured homebrew editors, interactive dice rolling, global search and Quick Reference, and initial Foundry VTT Item interoperability. Earlier campaign management, backup/restoration, campaign archives, content packages and revision history remain available.
-
-This is an alpha application. The Creature Creator, character sheets, NPC management, encounter building, session planning, and other advanced modules remain planned. Keep independent backups; do not rely on this alpha as the sole store for important campaign data. The v0.4.0 development build has passed regression testing; production installer, upgrade, offline and final workflow acceptance remain release gates.
+This is an alpha application. Character/NPC management, encounter building, session planning and timeline tools remain future milestones. Keep independent backups. Manual feature acceptance is complete; final security, automated regression and installer acceptance remain release gates.
 
 See the [GitHub Releases page](https://github.com/jeremyrobertdavison/jds-campaign-manager/releases) for versioned source releases and release notes.
 
-## What works in v0.4.0
+## What works in v0.5.0
+
+### Creature Creator
+
+- Create, open, clone and reskin creatures in DM Workshop, with live stat blocks and clickable dice rolls.
+- Search and transfer independent structured abilities, create and edit attacks, saves, damage, healing, utility, passive traits and sequences; save reusable templates and transfer sequence dependencies.
+- Advisory three-round CR analysis with SRD reference benchmarks, configurable assumptions, explicit DM approval and manual overrides. This is not an official CR formula.
+- Import PNG, JPEG or WebP portraits and tokens; create transparent tokens from portraits with crop and border controls. Store attribution and token dimensions locally.
+- Preserve creature artwork, custom abilities and revision histories in supported backups and content packages.
+- Export saved creatures as native Foundry NPC Actor ZIP archives with embedded Items, Activities, optional artwork, and compatibility instructions. Maintainer-reported runtime checks passed for Foundry 12 / D&D5e 4.4.4, 13 / 5.2.4 and 14 / 6.1.2.
+- Conditional effects, automated multiattack execution, complex targeting and custom skill/save bonuses require manual handling. See [CR methodology](docs/CREATURE_CREATOR_CR_ESTIMATION.md) and [Foundry export guide](docs/CREATURE_CREATOR_FOUNDRY_EXPORT.md).
 
 ### Campaign library
 
@@ -92,7 +100,7 @@ Scheduled backups run only while JDCM is open, with missed calendar periods hand
 - 1,316 read-only SRD 5.2.1 records: 330 creatures, 339 spells, 258 grouped magic item headings, 38 weapons, 13 armor entries, 79 gear entries, 15 equipment references, 17 feats, 12 classes, 9 species, 4 backgrounds, 15 conditions and 187 rules references.
 - Specialized filters, structured stat blocks and spell details, sortable equipment tables, class progression and dedicated Classes, Species and Backgrounds workspaces.
 - Active homebrew and package-associated records alongside protected SRD references, with source filtering and independent editable copies of supported SRD records.
-- Structured mechanical fields persist in immutable revisions, backups and content packages. Basic creature actions and class progression remain textual; advanced builders and automatic calculations are planned.
+- Structured mechanical fields persist in immutable revisions, backups and content packages. Creature Creator supports structured abilities; unmodeled source mechanics and class progression remain textual.
 - Source text and page references remain available; extracted table layouts and grouped variants are not a manually verified transcription of every rule. Consult the original PDF for discrepancies.
 
 ### Dice rolling and Quick Reference
@@ -107,7 +115,7 @@ Scheduled backups run only while JDCM is open, with missed calendar periods hand
 - Export supported spells, weapons, armor, equipment, magic items and feats as individual JSON files or a ZIP of individual documents (up to 500 selected records).
 - Preview and import one supported D&D5e Item JSON as independent homebrew; no Foundry connection or credentials required.
 - Schema-targeted profiles: Foundry 12 / D&D5e 4.4.4; Foundry 13 / D&D5e 5.2.4; Foundry 14 / D&D5e 6.1.2. Foundry 14 six-record live export/import spot checks passed; the installed game system version was not recorded. Foundry 12 and 13 have conversion tests but no live runtime certification.
-- Basic native fields and readable reference text only. Activities, Active Effects, full combat automation, Actor exports and lossless Foundry round trips are not supported. Extract bulk ZIPs before importing into Foundry. Review imported data before use.
+- Standalone Item conversion remains reference-level; full combat automation, Active Effects and lossless round trips are not supported. Native NPC Actor export is available separately in Creature Creator. Extract bulk ZIPs before importing into Foundry. Review imported data before use.
 
 ### Application foundation
 
@@ -140,7 +148,7 @@ npm run build:win
 The Windows x64 installer for this version is generated at:
 
 ```text
-dist/JDCM-Setup-0.4.0-x64.msi
+dist/JDCM-Setup-0.5.0-x64.msi
 ```
 
 The installer bundles the required runtime. Once installed, the application does not require Node.js, Git, SQLite, or Visual Studio Code to run.
@@ -222,7 +230,7 @@ npm run build:win
 
 Use the committed lockfile for reproducible dependency resolution. Windows installer builds are generated in `dist/`. The Windows build command explicitly disables automatic publishing.
 
-### v0.4.0 validation results
+### Historical v0.4.0 validation results
 
 | Test suite | Result |
 | --- | --- |
@@ -242,6 +250,10 @@ Use the committed lockfile for reproducible dependency resolution. Windows insta
 These are recorded development-build results and a separate catalog verification against the supplied source PDF. The earlier full SRD, general dice roller and Foundry workflow checklists have not been reported individually in full. The final installer, upgrade, offline, and remaining workflow checks must be recorded before publication. See [release validation](docs/RELEASE_VALIDATION_v0.4.0.md). Do not add the separate integrity checks to the Vitest total.
 
 ## Documentation
+
+- [v0.5.0 release validation](docs/RELEASE_VALIDATION_v0.5.0.md)
+- [v0.5.0 security review](docs/SECURITY_REVIEW_v0.5.0.md)
+- [Creature Creator Foundry export](docs/CREATURE_CREATOR_FOUNDRY_EXPORT.md)
 
 - [Master Project Specification](docs/MASTER_PROJECT_SPECIFICATION.md)
 - [Database Design Specification](docs/DATABASE_DESIGN_SPECIFICATION.md)
