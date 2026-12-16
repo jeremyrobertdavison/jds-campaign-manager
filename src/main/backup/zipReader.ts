@@ -7,17 +7,21 @@ import type { EntryDigest } from './zipWriter'
 
 interface ZipEntry { path: string; size: number; crc: number; offset: number; dataOffset: number }
 const validPath = /^(?:manifest\.json|checksums\.sha256|preferences\.json|database\/jdcm\.sqlite|assets\/blobs\/[0-9a-f]{2}\/[0-9a-f]{64})$/
+const validNpcPath = /^(?:actor\.json|README\.txt|jdcm-assets\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:png|jpg))$/
 const maxMetadata = 32 * 1024 * 1024
 export class ZipReader {
-  private constructor(private file: FileHandle, readonly byteCount: number, private modified: number) {}
+  private constructor(private file: FileHandle, readonly byteCount: number, private modified: number, private kind: 'backup' | 'foundry-npc') {}
   private index = new Map<string, ZipEntry>()
   get paths(): string[] { return [...this.index.keys()] }
-  static async create(path: string): Promise<ZipReader> {
+  static async create(path: string): Promise<ZipReader> { return this.openArchive(path, 'backup') }
+  /** Inspect our native NPC export only. Never used by backup or package restoration. */
+  static async createFoundryNpc(path: string): Promise<ZipReader> { return this.openArchive(path, 'foundry-npc') }
+  private static async openArchive(path: string, kind: 'backup' | 'foundry-npc'): Promise<ZipReader> {
     const file = await open(path, 'r')
     try {
       const info = await file.stat()
       if (!info.isFile() || info.size < 22 || info.size > 0xfffffffe) throw new Error('Unsupported backup file size.')
-      const reader = new ZipReader(file, info.size, info.mtimeMs)
+      const reader = new ZipReader(file, info.size, info.mtimeMs, kind)
       await reader.readIndex()
       return reader
     } catch (error) { await file.close(); throw error }
@@ -36,18 +40,19 @@ export class ZipReader {
   private async readIndex(): Promise<void> {
     const endAt = this.byteCount - 22, end = await this.read(endAt, 22)
     const count = end.readUInt16LE(10), centralSize = end.readUInt32LE(12), start = end.readUInt32LE(16)
-    if (end.readUInt32LE(0) !== 0x06054b50 || end.readUInt16LE(4) || end.readUInt16LE(6) || end.readUInt16LE(8) !== count || end.readUInt16LE(20) || count < 4 || count > 65534 || start + centralSize !== endAt) throw new Error('Unsupported ZIP directory.')
+    if (end.readUInt32LE(0) !== 0x06054b50 || end.readUInt16LE(4) || end.readUInt16LE(6) || end.readUInt16LE(8) !== count || end.readUInt16LE(20) || (this.kind === 'backup' ? count < 4 || count > 65534 : count < 2 || count > 4) || start + centralSize !== endAt) throw new Error('Unsupported ZIP directory.')
     let p = start, expectedOffset = 0
     for (let i = 0; i < count; i++) {
       const h = await this.read(p, 46), n = h.readUInt16LE(28), size = h.readUInt32LE(24), offset = h.readUInt32LE(42), crc = h.readUInt32LE(16)
       if (h.readUInt32LE(0) !== 0x02014b50 || h.readUInt16LE(6) > 20 || h.readUInt16LE(8) || h.readUInt16LE(10) || h.readUInt32LE(20) !== size || h.readUInt16LE(30) || h.readUInt16LE(32) || h.readUInt16LE(34) || h.readUInt32LE(38) || !n || n > 100 || p + 46 + n > endAt || offset !== expectedOffset) throw new Error('Unsupported or invalid ZIP entry.')
       const name = await this.read(p + 46, n), path = name.toString('utf8')
-      if (!validPath.test(path) || !Buffer.from(path, 'ascii').equals(name) || this.index.has(path)) throw new Error('Invalid or duplicate backup path.')
+      if (!(this.kind === 'backup' ? validPath : validNpcPath).test(path) || !Buffer.from(path, 'ascii').equals(name) || this.index.has(path)) throw new Error('Invalid or duplicate backup path.')
       const local = await this.read(offset, 30), dataOffset = offset + 30 + n
       if (local.readUInt32LE(0) !== 0x04034b50 || local.readUInt16LE(4) > 20 || local.readUInt16LE(6) || local.readUInt16LE(8) || local.readUInt32LE(14) !== crc || local.readUInt32LE(18) !== size || local.readUInt32LE(22) !== size || local.readUInt16LE(26) !== n || local.readUInt16LE(28) || dataOffset + size > start || !(await this.read(offset + 30, n)).equals(name)) throw new Error('Inconsistent ZIP local entry.')
       this.index.set(path, { path, size, crc, offset, dataOffset })
       p += 46 + n; expectedOffset = dataOffset + size
     }
+    if (this.kind === 'foundry-npc' && (!this.index.has('actor.json') || !this.index.has('README.txt'))) throw new Error('Missing required Foundry NPC archive entry.')
     if (p !== endAt || expectedOffset !== start) throw new Error('Unexpected ZIP directory or payload data.')
   }
   private entry(path: string): ZipEntry { const entry = this.index.get(path); if (!entry) throw new Error(`Missing backup entry: ${path}`); return entry }
