@@ -23,3 +23,11 @@ export function squareCrop(width:number,height:number,zoom:number,x:number,y:num
  const side=Math.min(width,height)/zoom
  return {x:(width-side)*x/100,y:(height-side)*y/100,side}
 }
+
+/** Reject malformed or oversized PNG headers before invoking a native decoder. */
+export function normalizedPngDimensions(bytes:Uint8Array):{width:number;height:number}{
+ if(bytes.length<33||bytes.length>maxArtworkBytes||![137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82].every((v,i)=>bytes[i]===v))throw new Error('Invalid normalized PNG header.')
+ const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),width=view.getUint32(16),height=view.getUint32(20)
+ if(width<1||height<1||width>2048||height>2048)throw new Error('Normalized artwork must be at most 2048 pixels per side.')
+ return {width,height}
+}
