@@ -38,3 +38,24 @@ The project owner explicitly accepted the three documented moderate residual bui
 
 ## RC3 payload and license checkpoint (2026-12-17)
 Maintainer provided RC3 ASAR and staging inventories with the same listed paths as RC2: two standalone Electron Toolkit packages, application LICENSE, runtime notices, third-party notices and unpacked icon. RC3 application LICENSE and both Toolkit LICENSE files matched local originals byte-for-byte; Electron LICENSE and LICENSES.chromium.html matched the installed Electron distribution byte-for-byte; staged third-party notices matched source. SHA-256 staging manifest generated. Supplied log records an initial missing MSI path and administrative extraction exit 1622; maintainer subsequently explicitly reported successful extracted application payload verification. Record as owner-reported pass, not independently witnessed successful extraction or hash comparison. Retain successful extraction log and manifest comparison output as release evidence. Installer-specific MSI tables/streams, bundled renderer notice obligations, runtime advisory applicability and corresponding-source distribution remain separate outstanding gates. Proceed to disposable Windows VM installation acceptance without changing RC3. Conditional security acceptance remains conditional; no publication authorized.
+
+## Stage A — RC3 clean installation acceptance (2026-12-17)
+Project owner reported 13/13 passed, 0 failed, no observations provided, for RC3 (SHA-256 9ba8a92a13adad4c9a7893471c908c82f00346d76c8b9923be27bf4e9e10c29e). Maintainer-reported acceptance, not independently executed by reviewer.
+
+| Test | Result |
+| --- | --- |
+| A-01 Installer launches successfully | PASS |
+| A-02 Standard user installation | PASS |
+| A-03 Application shortcuts | PASS |
+| A-04 First application launch | PASS |
+| A-05 Version verification | PASS |
+| A-06 Storage initialization | PASS |
+| A-07 Offline functionality | PASS |
+| A-08 Campaign persistence | PASS |
+| A-09 SRD compendiums | PASS |
+| A-10 Creature Creator | PASS |
+| A-11 Creature artwork | PASS |
+| A-12 Foundry export | PASS |
+| A-13 Backup and restore | PASS |
+
+Stage A complete on owner report. Stage B populated v0.4.1 upgrade (12 checks), Stage C uninstall/reinstall (5 checks), installer-specific security/licensing and corresponding-source review, and final owner release approval remain pending. Preserve exact RC3 binary. Use disposable test VM with snapshot and verified v0.4.1 backup for upgrade; do not downgrade the Stage A database or use live campaign data. No publication authorized.
