@@ -20,3 +20,6 @@ Date: 2026-12-17. Maintainer-reported Windows x64 MSI compiled with Electron Bui
 4. Final release owner approval, merge, exact source tag and publication. No release implied. Do not publish until gates close. Any changed binary requires new hash and applicable revalidation.
 
 RC3 preparation: review current Electron 44 runtime releases and decide whether to update before the final build. Any runtime update requires lockfile verification and full regression. Retain RC2 unchanged.
+
+## RC3 preparation (2026-12-17)
+Runtime commit 9726e98c42dd6ced28150382ade857f140e0c672 pushed. Electron 44.13.2, embedded Node 24.24.0, SQLite 3.54.1. Clean install and all 230 local regression checks passed, TypeScript passed, required SRD integrity 7/7 (optional PDF skipped), audit unchanged (11 moderate; production-only 0). RC2 application and both toolkit licenses matched original files byte-for-byte. CI reliability fix passed run 50117285383; runtime CI 50122425751 in progress at initial review. RC3 not yet compiled or assigned a checksum. Review original bundled renderer notices and compare actual runtime licenses and MSI payload; do not interpret successful local tests or staging path inventory as final distribution approval. Preserve the exact final source commit, build inputs, checksum and corresponding source.
