@@ -79,3 +79,16 @@ Project owner reported 12/12 passed, 0 failed, no observations provided, for the
 | B-12 Post-upgrade persistence | PASS |
 
 Stages A and B complete on owner report (25/30 final installation checks passed). Stage C uninstall/reinstall (5 checks) pending. Use a populated disposable RC3 test installation, record data/identity baseline and verify a backup and VM snapshot before uninstalling. Verify retained data before any restoration. Preserve exact RC3; final installer-specific security/licensing, runtime advisory applicability, corresponding-source distribution and owner release approval remain outstanding. No publication authorized.
+
+## Stage C — RC3 reinstallation acceptance (2026-12-17)
+Project owner reported 5/5 passed, 0 failed, no observations provided, for preserved RC3 (SHA-256 9ba8a92a13adad4c9a7893471c908c82f00346d76c8b9923be27bf4e9e10c29e). Maintainer-reported acceptance, not independently executed by reviewer.
+
+| Test | Result |
+| --- | --- |
+| C-01 Successful uninstallation | PASS |
+| C-02 Application data preservation | PASS |
+| C-03 Successful reinstallation | PASS |
+| C-04 Data and identity preservation | PASS |
+| C-05 Post-reinstallation functionality | PASS |
+
+Functional installation acceptance complete on owner report: Stage A 13/13, Stage B 12/12, Stage C 5/5 (30/30). Prior feature acceptance 175/175 and local regression 230/230 are separate test executions. RC3 source CI passed. Preserve exact binary and source checkpoint 09b8f5b293b6c3be5b81c231fdc8c89ede7771f0. Remaining release gates: installer-specific MSI tables/streams, bundled renderer license completeness, runtime advisory applicability and corresponding-source distribution; confirmation of conditional mitigation compliance; final owner authorization and publication. RC3 remains unsigned. No release authorized by this record.
