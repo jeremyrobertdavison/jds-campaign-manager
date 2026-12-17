@@ -1,4 +1,4 @@
-# JDCM v0.5.0 — RC2 release validation (open)
+# JDCM v0.5.0 — Release validation (open)
 Date: 2026-12-17. Maintainer-reported Windows x64 MSI compiled with Electron Builder 26.18.1 and Electron 44.12.1. Source commit 291d905e12db37d730a215c740c4705e87e5461b, clean working tree reported; security branch pushed successfully. No merge or publication authorized.
 
 ## Candidate artifact
@@ -15,11 +15,14 @@ Date: 2026-12-17. Maintainer-reported Windows x64 MSI compiled with Electron Bui
 
 ## Outstanding gates
 1. Verify actual staged ASAR/license contents, bundled code, unpacked files and MSI administrative extraction on disposable VM, actual license notices, runtime dependencies/advisories, WiX components and AGPL corresponding source. Third-party notices have been updated to v0.5.0 and SRD attribution but remain a review draft; correcting distributed notices requires fresh build, checksum and final acceptance.
-2. Document residual risk disposition and obtain explicit owner approval if deferring remaining findings.
+2. Owner conditional acceptance of SEC-001 through SEC-003 recorded December 17, 2026; verify the final binary and all mitigation conditions before closing this gate. Reassessment due January 16, 2027 or before the next release, whichever is earlier.
 3. Clean offline per-user MSI installation on a disposable Windows VM, verify version, shortcuts, campaign/creature persistence, artwork, Foundry export and backup. Verify original runtime notices present. On separate VM upgrade populated v0.4.1 with verified backup to v0.5.0; verify existing data, identity, preferences and restore. Verify uninstall/reinstall retains data. Do not downgrade to edit new records.
 4. Final release owner approval, merge, exact source tag and publication. No release implied. Do not publish until gates close. Any changed binary requires new hash and applicable revalidation.
 
 RC3 preparation: review current Electron 44 runtime releases and decide whether to update before the final build. Any runtime update requires lockfile verification and full regression. Retain RC2 unchanged.
 
 ## RC3 preparation (2026-12-17)
-Runtime commit 9726e98c42dd6ced28150382ade857f140e0c672 pushed. Electron 44.13.2, embedded Node 24.24.0, SQLite 3.54.1. Clean install and all 230 local regression checks passed, TypeScript passed, required SRD integrity 7/7 (optional PDF skipped), audit unchanged (11 moderate; production-only 0). RC2 application and both toolkit licenses matched original files byte-for-byte. CI reliability fix passed run 50117285383; runtime CI 50122425751 in progress at initial review. RC3 not yet compiled or assigned a checksum. Review original bundled renderer notices and compare actual runtime licenses and MSI payload; do not interpret successful local tests or staging path inventory as final distribution approval. Preserve the exact final source commit, build inputs, checksum and corresponding source.
+Runtime commit 9726e98c42dd6ced28150382ade857f140e0c672 pushed. Electron 44.13.2, embedded Node 24.24.0, SQLite 3.54.1. Clean install and all 230 local regression checks passed, TypeScript passed, required SRD integrity 7/7 (optional PDF skipped), audit unchanged (11 moderate; production-only 0). RC2 application and both toolkit licenses matched original files byte-for-byte. CI reliability fix passed run 50117285383; runtime CI 50122425751 subsequently completed successfully. RC3 not yet compiled or assigned a checksum. Review original bundled renderer notices and compare actual runtime licenses and MSI payload; do not interpret successful local tests or staging path inventory as final distribution approval. Preserve the exact final source commit, build inputs, checksum and corresponding source.
+
+## Owner security decision (2026-12-17)
+The project owner explicitly accepted the three documented moderate residual build dependency risks for v0.5.0 under the mitigation and reassessment conditions, subject to final binary verification. See SECURITY_REVIEW_v0.5.0.md for the exact decision and conditions. The decision does not waive licensing, runtime security, installation acceptance, final source/hash verification, or publication approval. RC3 compilation and checksum still pending at this checkpoint. Preserve RC2.
