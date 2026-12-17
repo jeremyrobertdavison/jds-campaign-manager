@@ -40,7 +40,10 @@ jobs:
         run: npm ci
 
       - name: Run automated regression tests
-        run: npm run test:all
+        # Archive tests use real SQLite and filesystem operations. Bound concurrency and
+        # allow slower hosted Windows storage; assertions and all test stages remain mandatory.
+        run: |
+          npm run typecheck && npm test -- --maxWorkers=2 --testTimeout=120000 && npm run test:sqlite && npm run test:storage
 
       - name: Build production application
         run: npm run build
