@@ -59,3 +59,23 @@ Project owner reported 13/13 passed, 0 failed, no observations provided, for RC3
 | A-13 Backup and restore | PASS |
 
 Stage A complete on owner report. Stage B populated v0.4.1 upgrade (12 checks), Stage C uninstall/reinstall (5 checks), installer-specific security/licensing and corresponding-source review, and final owner release approval remain pending. Preserve exact RC3 binary. Use disposable test VM with snapshot and verified v0.4.1 backup for upgrade; do not downgrade the Stage A database or use live campaign data. No publication authorized.
+
+## Stage B — RC3 version upgrade acceptance (2026-12-17)
+Project owner reported 12/12 passed, 0 failed, no observations provided, for the v0.4.1 to v0.5.0 RC3 in-place upgrade. Candidate SHA-256: 9ba8a92a13adad4c9a7893471c908c82f00346d76c8b9923be27bf4e9e10c29e. Maintainer-reported results, not independently executed by reviewer.
+
+| Test | Result |
+| --- | --- |
+| B-01 Previous version baseline | PASS |
+| B-02 Pre-upgrade backup | PASS |
+| B-03 In-place installation | PASS |
+| B-04 Application version | PASS |
+| B-05 Campaign preservation | PASS |
+| B-06 Content preservation | PASS |
+| B-07 Installation identity | PASS |
+| B-08 Preferences | PASS |
+| B-09 Revision history | PASS |
+| B-10 New functionality | PASS |
+| B-11 Previous backup compatibility | PASS |
+| B-12 Post-upgrade persistence | PASS |
+
+Stages A and B complete on owner report (25/30 final installation checks passed). Stage C uninstall/reinstall (5 checks) pending. Use a populated disposable RC3 test installation, record data/identity baseline and verify a backup and VM snapshot before uninstalling. Verify retained data before any restoration. Preserve exact RC3; final installer-specific security/licensing, runtime advisory applicability, corresponding-source distribution and owner release approval remain outstanding. No publication authorized.
