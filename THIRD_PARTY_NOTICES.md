@@ -10,8 +10,8 @@ JD's Campaign Manager is licensed under AGPL-3.0-only. Third-party components re
 
 | Component | Installed version | License | Evidence |
 | --- | --- | --- | --- |
-| `@electron-toolkit/preload` | 3.0.2 | MIT | Previously observed in app.asar; RC2 inventory pending |
-| `@electron-toolkit/utils` | 4.0.0 | MIT | Previously observed in app.asar; RC2 inventory pending |
+| `@electron-toolkit/preload` | 3.0.2 | MIT | RC2 ASAR lists package and LICENSE; contents pending |
+| `@electron-toolkit/utils` | 4.0.0 | MIT | RC2 ASAR lists package and LICENSE; contents pending |
 | `react` | 19.3.1 | MIT | Previously confirmed by renderer source labels and license comments; RC2 inspection pending |
 | `react-dom` | 19.3.1 | MIT | Previously confirmed by renderer source labels and license comments; RC2 inspection pending |
 | `scheduler` | 0.28.0 | MIT | Previously confirmed by renderer source labels and license comments; RC2 inspection pending |
@@ -19,7 +19,7 @@ JD's Campaign Manager is licensed under AGPL-3.0-only. Third-party components re
 
 ## Electron runtime
 
-Electron 44.12.1 is distributed with its own notices. The previous build inventory records `LICENSE.electron.txt` and `LICENSES.chromium.html`. Retain these original files and verify their presence in the actual installed application. Review the accompanying notices for embedded Chromium, Node.js and other components; the following application-package texts do not replace the runtime notices.
+Electron 44.12.1 is distributed with its own notices. The RC2 staged inventory records `LICENSE.electron.txt` and `LICENSES.chromium.html`. Retain these original files and verify their presence in the actual installed application. Review the accompanying notices for embedded Chromium, Node.js and other components; the following application-package texts do not replace the runtime notices.
 
 ## Windows installer — MSI
 
@@ -129,4 +129,4 @@ User-provided artwork and campaign content retain their applicable rights. Expor
 
 ## Final binary verification
 
-The RC2 lockfile also contains Electron's npm wrapper and transitive packages that are not all marked development-only (including @electron/get, debug, graceful-fs, ms, semver, sumchecker and undici). Their lockfile presence does not establish distribution. Inspect actual ASAR and unpacked package manifests, original license/NOTICE files, bundled JavaScript and the MSI extraction before finalizing this notice. Add all applicable original notices for additional shipped components; do not substitute a package's SPDX identifier for its required license text. The build tool audit and installer contents are separate questions. No distribution approval is implied by this draft.
+The RC2 lockfile also contains Electron's npm wrapper and transitive packages that are not all marked development-only (including @electron/get, debug, graceful-fs, ms, semver, sumchecker and undici). Their lockfile presence does not establish distribution. RC2 ASAR and staging path inventories show only the two standalone Electron Toolkit packages and their LICENSE files. Inspect actual package manifests, original license/NOTICE contents, bundled JavaScript and MSI extraction before finalizing this notice. Add all applicable original notices for additional shipped components; do not substitute a package's SPDX identifier for its required license text. The build tool audit and installer contents are separate questions. No distribution approval is implied by this draft.
