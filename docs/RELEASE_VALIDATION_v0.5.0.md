@@ -26,3 +26,12 @@ Runtime commit 9726e98c42dd6ced28150382ade857f140e0c672 pushed. Electron 44.13.2
 
 ## Owner security decision (2026-12-17)
 The project owner explicitly accepted the three documented moderate residual build dependency risks for v0.5.0 under the mitigation and reassessment conditions, subject to final binary verification. See SECURITY_REVIEW_v0.5.0.md for the exact decision and conditions. The decision does not waive licensing, runtime security, installation acceptance, final source/hash verification, or publication approval. RC3 compilation and checksum still pending at this checkpoint. Preserve RC2.
+
+## RC3 artifact checkpoint (2026-12-17)
+- Exact source checkpoint: 09b8f5b293b6c3be5b81c231fdc8c89ede7771f0, clean working tree before build as reported.
+- JDCM-Setup-0.5.0-x64-RC3.msi, unsigned, Windows x64, Electron 44.13.2, Electron Builder 26.18.1.
+- SHA-256: 9ba8a92a13adad4c9a7893471c908c82f00346d76c8b9923be27bf4e9e10c29e (maintainer-reported certutil output; binary not independently hashed).
+- TypeScript, electron-vite production compilation, native rebuild, ASAR and MSI packaging completed successfully. MSI copied to separate candidate storage.
+- Staged resources/THIRD_PARTY_NOTICES.md matches source byte-for-byte (fc /b). RC3 staging and ASAR inventories generated but not yet reviewed. MSI payload, actual runtime notices, bundled code/license obligations and clean/upgrade/reinstall acceptance remain pending. Conditional owner acceptance not yet fully satisfied.
+- Source checkpoint CI at review: 50124512374: completed, success.
+- Preserve RC3 unchanged. Any further change to distributed contents requires a new candidate, checksum and applicable validation. This record alone does not authorize publication.
