@@ -10,7 +10,7 @@ JD's Campaign Manager is designed to provide a comprehensive, offline-capable wo
 
 JDCM now includes an offline Creature Creator, reusable mechanical ability library, advisory Challenge Rating analysis, managed creature artwork and native Foundry NPC Actor export. Existing campaign management, SRD 5.2.1 compendiums, Item interoperability, backups, content packages and revision history remain available.
 
-This is an alpha application. Character/NPC management, encounter building, session planning and timeline tools remain future milestones. Keep independent backups. Manual feature acceptance is complete; final security, automated regression and installer acceptance remain release gates.
+This is an alpha application. Character/NPC management, encounter building, session planning and timeline tools remain future milestones. Keep independent backups. RC3 feature acceptance (175/175), automated regression (230/230) and installation acceptance (30/30) are complete. Security review is complete subject to documented conditional residual risk acceptance. Public binary release remains pending mandatory licensing determinations and owner approval.
 
 See the [GitHub Releases page](https://github.com/jeremyrobertdavison/jds-campaign-manager/releases) for versioned source releases and release notes.
 
@@ -153,7 +153,7 @@ dist/JDCM-Setup-0.5.0-x64.msi
 
 The installer bundles the required runtime. Once installed, the application does not require Node.js, Git, SQLite, or Visual Studio Code to run.
 
-Windows x64 is the current packaging target. Linux and macOS installers are future objectives. Alpha installers are unsigned; Windows may warn about the publisher. Do not disable operating-system security protections. Outstanding build-tool security and binary distribution licensing reviews remain open.
+Windows x64 is the current packaging target. Linux and macOS installers are future objectives. Alpha installers are unsigned; Windows may warn about the publisher. Do not disable operating-system security protections. The RC3 build-tool security review is complete subject to documented conditional residual risk acceptance. Mandatory binary distribution licensing determinations remain open.
 
 ## Local data and privacy
 
@@ -177,7 +177,7 @@ Create and inspect complete `.jdcbak` backups before upgrades or major changes, 
 | v0.2.0 | Backup and Restoration | Functionally complete |
 | v0.3.0 | Content Management and Campaign Import/Export | Functionally complete |
 | v0.4.0 | SRD and Compendiums | Release validation |
-| v0.5.0 | Creature Creator | Next |
+| v0.5.0 | Creature Creator | RC3 validated; binary release pending |
 | v0.6.0 | Character and NPC Management | Planned |
 | v0.7.0 | Encounter Builder | Planned |
 | v0.8.0 | Session Planner and Campaign Notes | Planned |
@@ -253,6 +253,8 @@ These are recorded development-build results and a separate catalog verification
 
 - [v0.5.0 release validation](docs/RELEASE_VALIDATION_v0.5.0.md)
 - [v0.5.0 security review](docs/SECURITY_REVIEW_v0.5.0.md)
+- [RC3 mandatory licensing decisions](docs/LEGAL_REVIEW_v0.5.0_RC3.md)
+- [RC3 draft runtime source notice](docs/RUNTIME_SOURCE_NOTICE_v0.5.0_RC3.md)
 - [Creature Creator Foundry export](docs/CREATURE_CREATOR_FOUNDRY_EXPORT.md)
 
 - [Master Project Specification](docs/MASTER_PROJECT_SPECIFICATION.md)
