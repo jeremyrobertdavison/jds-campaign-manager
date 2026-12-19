@@ -1,3 +1,4 @@
+import type { ArtworkDraft, ArtworkRole } from '../shared/creatureArtwork'
 import type { PackageInput } from '../shared/packages'
 import type { RevisionRequest } from '../shared/revisions'
 import type { ContentInput, ContentIdentity, ContentAction } from '../shared/content'
@@ -7,6 +8,7 @@ import type { CampaignSettingsInput, BannerChange, CampaignAction, CampaignStatu
 import type { BackupPreferences, BackupSettings } from '../shared/backup'
 
 contextBridge.exposeInMainWorld('jdcm', {
+  exportFoundryNpc:(identity:ContentIdentity,options:import('../shared/foundryNpc').FoundryNpcExportOptions)=>ipcRenderer.invoke('jdcm:export-foundry-npc',identity,options),
   exportFoundry: (keys:string[],profile:import('../shared/foundry').FoundryProfile,provenance:boolean) => ipcRenderer.invoke('jdcm:export-foundry',keys,profile,provenance),
   previewFoundry: () => ipcRenderer.invoke('jdcm:preview-foundry'),
   importFoundry: (token:string) => ipcRenderer.invoke('jdcm:import-foundry',token),
@@ -23,6 +25,8 @@ contextBridge.exposeInMainWorld('jdcm', {
   listRevisions: (id:string) => ipcRenderer.invoke('jdcm:list-revisions',id),
   applyRevision: (id:string,request:RevisionRequest) => ipcRenderer.invoke('jdcm:apply-revision',id,request),
   listContent: () => ipcRenderer.invoke('jdcm:list-content'),
+  saveCreatureArtwork:(input:ContentInput,existing:ContentIdentity|undefined,changes:Partial<Record<ArtworkRole,ArtworkDraft>>)=>ipcRenderer.invoke('jdcm:save-creature-artwork',input,existing,changes),
+  getCreatureArtwork:(id:string)=>ipcRenderer.invoke('jdcm:get-creature-artwork',id),
   saveContent: (input: ContentInput, existing?: {id:string;revisionId:string}) => ipcRenderer.invoke('jdcm:save-content', input, existing),
   previewRestore: (historyId?: string) => ipcRenderer.invoke('jdcm:preview-restore', historyId),
   backupPreferences: (prefs: BackupPreferences) => ipcRenderer.invoke('jdcm:backup-preferences', prefs),

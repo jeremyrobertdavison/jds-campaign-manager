@@ -105,8 +105,18 @@ export function createContentSnapshot(source: DatabaseSync, ids: string[], desti
     target.exec('BEGIN IMMEDIATE')
     try {
       for (const id of ids) {
-        if (source.prepare('SELECT 1 FROM revision_assets a JOIN revisions v ON v.revision_id=a.revision_id WHERE v.record_id=?').get(id)) throw new Error('Content artwork is not yet supported.')
+        // Copy selected history first, then its exact asset closure below.
         for (const table of ['records','revisions','revision_parents','record_heads','record_index','package_membership']) copyRows(source,target,table,'WHERE record_id=?',id)
+      }
+      const assetIds=new Set<string>(),blobIds=new Set<string>()
+      for(const id of ids){
+        for(const a of source.prepare('SELECT DISTINCT a.* FROM assets a JOIN revision_assets ra ON ra.asset_id=a.asset_id JOIN revisions v ON v.revision_id=ra.revision_id WHERE v.record_id=?').all(id)){
+          if(a.derived_from_asset_id!==null)throw new Error('Unsupported derived artwork dependency.')
+          const aid=String(a.asset_id),sha=String(a.blob_sha256)
+          if(!blobIds.has(sha)){copyRows(source,target,'asset_blobs','WHERE sha256=?',sha);copyRows(source,target,'blob_presence','WHERE sha256=?',sha);blobIds.add(sha)}
+          if(!assetIds.has(aid)){insert(target,'assets',a);assetIds.add(aid)}
+        }
+        copyRows(source,target,'revision_assets','WHERE revision_id IN (SELECT revision_id FROM revisions WHERE record_id=?)',id)
       }
       verify(target); target.exec('COMMIT')
     } catch(e) {target.exec('ROLLBACK');throw e}

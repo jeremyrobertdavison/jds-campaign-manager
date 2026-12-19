@@ -1,3 +1,4 @@
+import type { ArtworkDraft, ArtworkRole } from '../shared/creatureArtwork'
 import type { PackageInput, PackageMetadata, PackagePreview } from '../shared/packages'
 import type { RevisionRequest, RevisionHistory } from '../shared/revisions'
 import type { ContentInput, ContentRecord, ContentIdentity, ContentAction } from '../shared/content'
@@ -22,6 +23,7 @@ export interface StorageInfo {
 declare global {
   interface Window {
     jdcm: {
+      exportFoundryNpc:(identity:ContentIdentity,options:import('../shared/foundryNpc').FoundryNpcExportOptions)=>Promise<{path:string;count:number;artworkCount:number;warnings:string[]}|null>
       exportFoundry: (keys:string[],profile:import('../shared/foundry').FoundryProfile,provenance:boolean) => Promise<{path:string;count:number}|null>
       previewFoundry: () => Promise<(import('../shared/foundry').FoundryPreview & {token:string})|null>
       importFoundry: (token:string) => Promise<ContentRecord>
@@ -38,6 +40,8 @@ declare global {
       listRevisions: (id:string) => Promise<RevisionHistory>
       applyRevision: (id:string,request:RevisionRequest) => Promise<RevisionHistory>
       listContent: () => Promise<ContentRecord[]>
+      saveCreatureArtwork:(input:ContentInput,existing:ContentIdentity|undefined,changes:Partial<Record<ArtworkRole,ArtworkDraft>>)=>Promise<ContentRecord>
+      getCreatureArtwork:(id:string)=>Promise<string|null>
       saveContent: (input: ContentInput, existing?: {id:string;revisionId:string}) => Promise<ContentRecord>
       previewRestore: (historyId?: string) => Promise<RestorePreview | null>
       backupPreferences: (prefs: BackupPreferences) => Promise<void>

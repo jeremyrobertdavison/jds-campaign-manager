@@ -4,6 +4,31 @@ Significant changes to JD's Campaign Manager are recorded here. Application vers
 
 ## [Unreleased]
 
+## [0.5.0] — Creature Creator (alpha release candidate)
+
+### Added
+- Dedicated Creature Creator with live stat blocks, independent cloning/reskinning, structured activities and reusable ability templates.
+- Ability drag-and-drop, mechanical editing, dependency-aware multiattack transfers and direct Bestiary transfers.
+- Advisory CR analysis with configurable combat assumptions, SRD-derived benchmarks and explicit DM approval.
+- Managed portraits and tokens, local image import and crop controls, attribution, revision history and portable artwork.
+- Native Foundry NPC Actor export with embedded Items and Activities, version profiles, artwork ZIP export and compatibility warnings.
+
+### Changed
+- Content package snapshots include selected creature artwork and historical references; permanent deletion protects shared assets.
+- PNG dimensions are bounded before native decoding; SRD attribution survives optional Foundry provenance removal.
+- No database migration or new feature dependencies. Runtime and build dependencies were updated during release hardening; Electron is pinned to 44.13.2 and Electron Builder to 26.18.1. New structured records must not be edited by older releases.
+
+### Validation
+- Maintainer-reported 175/175 Stage 3–6 manual checks; Foundry V12, V13 and V14 tested for the reported workflows.
+- RC3: 230/230 automated regression tests (212 Vitest, 9 SQLite compatibility, 9 storage regression); both TypeScript checks passed. Candidate source CI and Windows x64 MSI build succeeded.
+- Maintainer-reported 30/30 installation, upgrade, and uninstall/reinstall acceptance checks passed. The selected RC3 installer is preserved unchanged.
+- Security review completed with conditional acceptance of three moderate residual build-dependency advisories; see the security review for conditions and reassessment requirements.
+
+### Known limitations
+- CR is an advisory heuristic, not an official or calibrated difficulty guarantee.
+- Conditional effects, automated multiattack execution, complex targeting and custom skill/save bonuses require manual handling in Foundry.
+- RC3 is unsigned. Public MSI distribution remains on hold pending the focused copyright/source/notice and codec patent determinations, and owner release authorization. See release validation documentation. No release is implied by these documentation updates.
+
 ## [0.4.1] — CI Reliability and Maintenance
 
 ### Fixed

@@ -108,7 +108,8 @@ export async function withInspectedBackup<T>(root: string, path: string, action:
         if (archiveSchema===migrations.length) validateMembership(copy)
         if (packageMetadata) {
           const contents=listContent(copy)
-          if (!contents.length || records.length!==contents.length || campaigns.length || assets.length || preferences.activeCampaignId!==null || packageMetadata.publisherInstallationId!==source.installationId) throw new Error('Package contains unrelated or unsupported data.')
+          if (!contents.length || records.length!==contents.length || campaigns.length || preferences.activeCampaignId!==null || packageMetadata.publisherInstallationId!==source.installationId) throw new Error('Package contains unrelated or unsupported data.')
+          if(copy.prepare("SELECT 1 FROM assets a WHERE a.derived_from_asset_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM revision_assets ra WHERE ra.asset_id=a.asset_id AND ra.role IN ('portrait','token'))").get()||copy.prepare('SELECT 1 FROM asset_blobs b WHERE NOT EXISTS (SELECT 1 FROM assets a WHERE a.blob_sha256=b.sha256)').get())throw new Error('Package contains unrelated or unsupported artwork.')
           for(const c of contents) if(!c.packages?.some(p=>isDeepStrictEqual(p,packageMetadata))) throw new Error('Package provenance does not match manifest.')
         }
         const revisionCount = Number(copy.prepare('SELECT count(*) AS n FROM revisions').get()?.n)

@@ -1,3 +1,5 @@
+import { resolveFoundryCreature, writeFoundryNpcArchive } from './foundryNpcFiles'
+import { validateFoundryNpcOptions } from '../shared/foundryNpc'
 import { readFoundryFile, writeFoundryFiles } from './foundryFiles'
 import { foundryProfiles, supportedFoundry, type FoundryProfile, type FoundryPreview } from '../shared/foundry'
 import { referenceEntries, homebrewEntries } from '../shared/srd/workspaces'
@@ -20,6 +22,7 @@ import { inspectBackup } from './backup/inspectBackup'
 import { previewRestore, restoreBackup, previewCampaignImport } from './backup/restoreBackup'
 import type { CampaignArchivePreview, RestorePreview, BackupPreferences, BackupKind, BackupResult } from '../shared/backup'
 import { chooseBanner, prepareBanner, settingsInput } from './bannerPicker'
+import { saveCreatureArtwork, loadCreatureArtwork } from './creatureArtwork'
 import { loadCampaignBanner } from './storage/bannerAssets'
 import { createCampaign, listCampaigns, updateCampaign, listCampaignActivity, changeCampaignStatus, purgeCampaign } from './storage/campaigns'
 import { pathToFileURL } from 'node:url'
@@ -140,6 +143,13 @@ void app.whenReady().then(async () => {
     clipboard.writeText(value)
   })
 
+  ipcMain.handle('jdcm:export-foundry-npc',async(event,identity:unknown,raw:unknown)=>{
+    validateSender(event);if(!storage||backupInProgress||inspectionInProgress)throw new Error('Storage unavailable or busy.')
+    const options=validateFoundryNpcOptions(raw);resolveFoundryCreature(storage.db,identity)
+    const window=BrowserWindow.fromWebContents(event.sender);if(!window)throw new Error('Window unavailable.')
+    inspectionInProgress=true
+    try{const result=await dialog.showSaveDialog(window,{title:'Export Foundry NPC',defaultPath:join(dataRoot,'exports','Foundry-NPC.zip'),filters:[{name:'Foundry NPC archive',extensions:['zip']}]});if(result.canceled||!result.filePath)return null;const path=result.filePath.toLowerCase().endsWith('.zip')?result.filePath:result.filePath+'.zip';return await writeFoundryNpcArchive(storage.db,dataRoot,path,identity,options)}finally{inspectionInProgress=false}
+  })
   ipcMain.handle('jdcm:export-foundry',async(event,keys:unknown,profile:unknown,provenance:unknown)=>{
     validateSender(event);if(!storage||backupInProgress||inspectionInProgress)throw new Error('Storage unavailable or busy.')
     if(!Array.isArray(keys)||keys.length<1||keys.length>500||keys.some(k=>typeof k!=='string')||new Set(keys).size!==keys.length||typeof profile!=='string'||!Object.prototype.hasOwnProperty.call(foundryProfiles,profile)||typeof provenance!=='boolean')throw new Error('Invalid Foundry export selection.')
@@ -338,10 +348,12 @@ void app.whenReady().then(async () => {
   })
 
   ipcMain.handle('jdcm:duplicate-content',(event,raw:unknown)=>{validateSender(event);requireWritableStorage();if(!storage)throw new Error('Storage unavailable');return duplicateContent(storage.db,raw)})
-  ipcMain.handle('jdcm:administer-content',(event,raw:unknown,action:unknown,confirmation:unknown)=>{validateSender(event);requireWritableStorage();if(!storage)throw new Error('Storage unavailable');return administerContent(storage.db,raw,action,confirmation)})
+  ipcMain.handle('jdcm:administer-content',(event,raw:unknown,action:unknown,confirmation:unknown)=>{validateSender(event);requireWritableStorage();if(!storage)throw new Error('Storage unavailable');return administerContent(storage.db,raw,action,confirmation,dataRoot)})
   ipcMain.handle('jdcm:list-revisions',(event,id:unknown)=>{validateSender(event);if(!storage)throw new Error('Storage unavailable');return listRevisions(storage.db,id)})
   ipcMain.handle('jdcm:apply-revision',(event,id:unknown,raw:unknown)=>{validateSender(event);requireWritableStorage();if(!storage)throw new Error('Storage unavailable');return applyRevision(storage.db,id,raw)})
   ipcMain.handle('jdcm:list-content', event => { validateSender(event); if (!storage) throw new Error('Storage unavailable'); return listContent(storage.db) })
+  ipcMain.handle('jdcm:save-creature-artwork',(event,raw:unknown,existing:unknown,changes:unknown)=>{validateSender(event);requireWritableStorage();if(!storage)throw new Error('Storage unavailable');return saveCreatureArtwork(storage.db,dataRoot,raw,existing,changes)})
+  ipcMain.handle('jdcm:get-creature-artwork',(event,id:unknown)=>{validateSender(event);if(!storage)throw new Error('Storage unavailable');return loadCreatureArtwork(storage.db,dataRoot,id)})
   ipcMain.handle('jdcm:save-content', (event, raw: unknown, existing?: unknown) => { validateSender(event); requireWritableStorage(); if (!storage) throw new Error('Storage unavailable'); return saveContent(storage.db,raw,existing) })
 
   ipcMain.handle('jdcm:list-campaigns', (event) => {
