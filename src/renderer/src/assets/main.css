@@ -279,3 +279,14 @@ button.dice-link:focus-visible { outline:2px solid var(--accent); outline-offset
 .inventory-item-editor input[type=checkbox] { width:auto; justify-self:start; }
 .inventory-view-item summary { cursor:pointer; font-weight:600; overflow-wrap:anywhere; }
 @media(max-width:650px){.inventory-currency{grid-template-columns:repeat(2,minmax(0,1fr));}}
+
+/* Stage 3C spellcasting */
+.spell-profile { border:1px solid currentColor; border-radius:.4rem; padding:.65rem; display:grid; gap:.6rem; min-width:0; }
+.spell-profile summary { cursor:pointer; font-weight:600; }
+.spell-resource-editor { display:grid; grid-template-columns:minmax(70px,1fr) repeat(2,minmax(85px,1fr)); gap:.5rem; align-items:end; }
+.spell-resource-editor label { min-width:0; display:grid; gap:.3rem; }
+.spell-resource-editor input { width:100%; min-width:0; box-sizing:border-box; }
+.spell-slot-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; }
+.spell-slot-grid > div { display:grid; gap:.4rem; border:1px solid currentColor; border-radius:.35rem; padding:.5rem; }
+.spell-profile input[type=checkbox] { width:auto; justify-self:start; }
+@media(max-width:650px){.spell-resource-editor{grid-template-columns:repeat(2,minmax(0,1fr));}.spell-resource-editor strong{grid-column:1/-1;}}
