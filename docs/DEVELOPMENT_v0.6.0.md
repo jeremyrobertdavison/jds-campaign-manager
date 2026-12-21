@@ -55,8 +55,8 @@ Owner requested guided character creation, guided level advancement, and a subse
 | Stage | Scope | Status |
 | --- | --- | --- |
 | 3A | Interactive sheet and derived statistics | Accepted |
-| 3B | Equipment and inventory | Next |
-| 3C | Spellcasting | Planned |
+| 3B | Equipment and inventory | Accepted |
+| 3C | Spellcasting | Next |
 | 3D | Feats, features and abilities | Planned |
 | 3E | Portraits and tokens | Planned |
 | 3F | Guided Character Creator, SRD only | Planned |
@@ -91,3 +91,26 @@ After SRD-only creation and advancement are validated, add an unchecked-by-defau
 - Foundry integration follows all three wizard stages; preserve native supported mechanics and explicitly report unsupported automation.
 
 Reference: https://www.dndbeyond.com/srd (SRD 5.2.1, Character Creation, Level Advancement, Multiclassing, Classes and Character Origins). These are planned requirements, not implemented functionality. No application code, dependencies, database schema, main, or RC3 changes in this roadmap revision.
+
+## Stage 3B — Equipment and inventory acceptance (2026-12-21)
+Implementation commit a6a460bcddc7be0802dae5978353954e384d1cf9; corrected unused TypeScript helper in 7c691fc573fd828600acc23fceaf624097a50195. CI 50876210649 succeeded. Owner confirmed local automated suite passed and all 19 manual acceptance checks passed:
+1. Existing characters retain previously saved information.
+2. Open and search SRD item library.
+3. Drag Longsword into inventory.
+4. Add item using Add button.
+5. Transfer existing homebrew item.
+6. Create custom inventory item.
+7. Independently edit assigned item without altering source.
+8. Quantity changes update carried weight.
+9. Currency and coin weight.
+10. Creature size and carrying capacity.
+11. Equipped armor and shield calculate standard AC after clearing manual override.
+12. Manual AC override takes precedence.
+13. Equipped weapon ability and proficiency configuration.
+14. Weapon attack and damage rolls.
+15. Attunement count.
+16. Remove item and update inventory.
+17. Independent inventory editing after duplication.
+18. Inventory persists after restart.
+19. Cancel discards unsaved inventory edits.
+Stage 3B accepted. Inventory snapshots retain source and grant identities; character-v3 supports inventory while preserving earlier revisions. Weapon mastery, alternate damage modes, special item powers and special unarmored defense remain manual; attunement limit is advisory. No new dependencies or database schema migration. Next Stage 3C: portable spell snapshots, spellcasting profiles, spell attack/DC calculation, resource tracking and explicit casting actions. Automatic class-specific eligibility, spell progression and multiclass slot grants belong to the later rules-engine/wizard milestones; no claim of full spell automation. No application code changes in this acceptance checkpoint.
