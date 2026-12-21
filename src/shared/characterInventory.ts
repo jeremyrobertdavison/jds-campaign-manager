@@ -55,7 +55,7 @@ function choose<T extends string>(v:unknown,values:readonly T[]):T{
   if(typeof v!=='string'||!values.includes(v as T))throw new Error('Invalid inventory option.')
   return v as T
 }
-function source(v:unknown):InventorySource{
+export function validateInventorySource(v:unknown):InventorySource{
   const s=exact(v,['kind','id','revisionId','label','attribution','fields'])
   const kind=choose(s.kind,['srd','homebrew','package','custom'] as const)
   if(!s.fields||typeof s.fields!=='object'||Array.isArray(s.fields)||Object.keys(s.fields).length>80)throw new Error('Invalid inventory source fields.')
@@ -83,7 +83,7 @@ export function validateInventoryItem(v:unknown):InventoryItem{
   const id=txt(i.id,100,true),kind=choose(i.kind,inventoryKinds),w=weapon(i.weapon),a=armor(i.armor)
   if(!/^[a-zA-Z0-9_-]+$/.test(id)||((kind!=='weapon'&&kind!=='magic-item')&&w)||((kind!=='armor'&&kind!=='magic-item')&&a)||(w&&a))throw new Error('Invalid inventory item mechanics.')
   return {id,grantId:i.grantId===null?null:txt(i.grantId,200,true),name:txt(i.name,120,true).trim(),kind,description:txt(i.description,100000),
-    source:source(i.source),quantity:num(i.quantity,1,100000),weight:nullable(i.weight,0,100000,false),equipped:bool(i.equipped),
+    source:validateInventorySource(i.source),quantity:num(i.quantity,1,100000),weight:nullable(i.weight,0,100000,false),equipped:bool(i.equipped),
     requiresAttunement:nullableBool(i.requiresAttunement),attuned:bool(i.attuned),weapon:w,armor:a}
 }
 export function validateInventory(v:unknown):CharacterInventory{
