@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { DatabaseSync, type SQLOutputValue, type SQLInputValue } from 'node:sqlite'
 import { migrations } from '../storage/database'
 import { canonical, hash, listCampaigns, validateInput } from '../storage/campaigns'
+import { isCharacterKind } from '../../shared/character'
+import { validateCharacterBody } from '../storage/characters'
 
 const catalog = '00000000-0000-4000-8000-000000000001'
 export type ArchiveKind = 'jdcbak' | 'jdccmp' | 'jdcpak'
@@ -29,7 +31,21 @@ export function requireStandaloneCampaign(source: DatabaseSync, id: unknown) {
   if (typeof id !== 'string') throw new Error('Invalid campaign identity.')
   const campaign = listCampaigns(source).find(c => c.id === id)
   if (!campaign) throw new Error('Campaign is unavailable.')
-  if (source.prepare('SELECT 1 FROM records WHERE scope_id=?').get(campaign.scopeId)) throw new Error('This campaign contains records not yet supported by campaign archives.')
+  const children = source.prepare('SELECT record_id,type_key FROM records WHERE scope_id=?').all(campaign.scopeId)
+  for (const child of children) {
+    if (!isCharacterKind(child.type_key) ||
+        !source.prepare('SELECT 1 FROM record_heads WHERE record_id=?').get(child.record_id) ||
+        !source.prepare('SELECT 1 FROM record_index WHERE record_id=?').get(child.record_id) ||
+        source.prepare('SELECT 1 FROM package_membership WHERE record_id=?').get(child.record_id)) {
+      throw new Error('This campaign contains records not yet supported by campaign archives.')
+    }
+    for (const row of source.prepare('SELECT envelope_json FROM revisions WHERE record_id=?').all(child.record_id)) {
+      validateCharacterBody(child.type_key, JSON.parse(String(row.envelope_json)).content)
+    }
+    if (source.prepare('SELECT 1 FROM revision_assets a JOIN revisions v ON a.revision_id=v.revision_id WHERE v.record_id=?').get(child.record_id)) {
+      throw new Error('Character artwork dependencies are not yet supported by campaign archives.')
+    }
+  }
   for (const row of source.prepare('SELECT envelope_json FROM revisions WHERE record_id=?').all(id)) {
     const c = JSON.parse(String(row.envelope_json)).content
     if (!Array.isArray(c.links) || c.links.length) throw new Error('Campaign dependencies are not yet supported by campaign archives.')
@@ -48,7 +64,7 @@ function copyAssets(source: DatabaseSync, target: DatabaseSync, recordId: string
 }
 // Build a fresh SQLite file, not a pruned full backup: no free pages can expose unrelated data.
 export function writeCampaignSnapshot(source: DatabaseSync, destination: string, id: string): void {
-  requireStandaloneCampaign(source,id)
+  const campaign = requireStandaloneCampaign(source,id)
   const target = new DatabaseSync(destination,{allowExtension:false})
   try {
     initialize(source,target)
@@ -62,6 +78,10 @@ export function writeCampaignSnapshot(source: DatabaseSync, destination: string,
       copyRows(source,target,'revision_assets','WHERE revision_id IN (SELECT revision_id FROM revisions WHERE record_id=?)',id)
       copyRows(source,target,'record_heads','WHERE record_id=?',id)
       copyRows(source,target,'record_index','WHERE record_id=?',id)
+      // Character/NPC revisions have no assets or external links in character-v1.
+      for (const child of source.prepare('SELECT record_id FROM records WHERE scope_id=?').all(campaign.scopeId)) {
+        for (const table of ['records','revisions','revision_parents','record_heads','record_index']) copyRows(source,target,table,'WHERE record_id=?',child.record_id)
+      }
       verify(target); target.exec('COMMIT')
     } catch (error) { target.exec('ROLLBACK'); throw error }
   } finally { target.close() }
@@ -91,6 +111,22 @@ export function createCampaignCopy(source: DatabaseSync, local: DatabaseSync, id
       for (const a of content.assets) target.prepare('INSERT INTO revision_assets VALUES (?,?,?,?,?)').run(revisionId,a.reference_id,a.asset_id,a.role,a.visibility)
       target.prepare('INSERT INTO record_heads VALUES (?,?)').run(recordId,revisionId)
       target.prepare("INSERT INTO record_index(record_id,revision_id,name,sort_name,lifecycle,visibility) VALUES (?,?,?,?,'active','dm_only')").run(recordId,revisionId,input.name,input.name.toLowerCase())
+      // Independent copy retains only each selected character head, with new identity and scope.
+      for (const child of source.prepare(`SELECT r.type_key,v.envelope_json FROM records r
+        JOIN record_heads h ON h.record_id=r.record_id JOIN revisions v ON v.revision_id=h.revision_id
+        WHERE r.scope_id=? ORDER BY r.record_id`).all(original.scopeId)) {
+        const body = JSON.parse(String(child.envelope_json)).content
+        const validated = validateCharacterBody(child.type_key, body)
+        const childId=randomUUID(), childRevision=randomUUID()
+        const identity={type:validated.kind,scope_id:scopeId,schema_version:1,content:body}
+        const rev={...identity,record_id:childId,revision_id:childRevision,parent_revision_ids:[],hash_version:1,
+          origin_installation_id:origin,created_at:now,sequence_hint:1,content_hash:hash(identity)}
+        const revisionHash=hash(rev)
+        target.prepare('INSERT INTO records VALUES (?,?,?,?)').run(childId,validated.kind,scopeId,now)
+        target.prepare('INSERT INTO revisions VALUES (?,?,1,1,?,?,?,?,1,?)').run(childRevision,childId,rev.content_hash,revisionHash,origin,now,canonical({...rev,revision_hash:revisionHash}))
+        target.prepare('INSERT INTO record_heads VALUES (?,?)').run(childId,childRevision)
+        target.prepare("INSERT INTO record_index(record_id,revision_id,name,sort_name,lifecycle,visibility) VALUES (?,?,?,?,?,'dm_only')").run(childId,childRevision,validated.name,validated.name.toLowerCase(),validated.status)
+      }
       verify(target); target.exec('COMMIT')
     } catch(error) { target.exec('ROLLBACK'); throw error }
     return target
