@@ -60,7 +60,7 @@ function abilityEntries(records:ContentRecord[],query:string):AbilityEntry[]{
    if(!(c.name+' '+source).toLowerCase().includes(query))continue
    try{
     const b=abilityBundle(design,c.id)
-    if(record)b.design={...b.design,components:b.design.components.map(x=>({...x,origin:x.origin?.kind==='srd'?x.origin:{kind:record.packages?.length?'package':'homebrew',recordId:record.id,name:record.name,revisionId:record.revisionId}}))}
+    if(record)b.design={...b.design,components:b.design.components.map(x=>({...x,origin:x.origin?.kind==='srd'?x.origin:{kind:record.packages?.length?'package':'homebrew',recordId:record.id,name:record.name,revisionId:record.revisionId,...(record.packages?.length?{attribution:JSON.stringify(record.packages)}:{})}}))}
     results.push({key:key+':'+c.id,name:c.name,source,bundle:b})
    }catch{/* Unsupported source stays in the compendium. */}
   }
