@@ -13,3 +13,16 @@ Owner approved continuing into v0.6.0 on December 19, 2026. Start from validated
 Character/NPC records can be created, edited, saved, reopened and independently duplicated without data loss; associations and supported backup/restore behavior are correct; existing campaign and creature functionality remains intact; targeted automated and manual checks pass. Feature-specific design is provisional pending implementation review. No code, dependency, schema or packaging changes in this planning commit.
 
 Deferred: combat encounter builder (v0.7.0), session planner/notes (v0.8.0), timeline expansion (v0.9.0), stability and integration (v1.0.0). Do not broaden the milestone without a specific reason.
+
+## Stage 1 and Stage 2 acceptance (2026-12-20)
+- Foundation and character archive integration: CI 50703434297 passed (226 Vitest + 9 SQLite + 9 storage = 244).
+- Stage 2 roster implementation: commit bd6d02dfbf3c048551dd4de8b42f5518afc58ed7, CI 50704327210 successful. Owner reported all eight manual checks passed:
+  1. Open existing campaign and select Characters.
+  2. Create character with ability scores and combat statistics.
+  3. Save, reopen and edit.
+  4. Duplicate and independently edit.
+  5. Archive, trash and restore.
+  6. Create NPC and verify separate roster.
+  7. Switch campaigns and verify isolation.
+  8. Restart and verify persistence.
+Stage 2 core roster accepted. Portrait/token support, revision-conflict resolution and permanent deletion remain unimplemented; do not imply tested. Next Stage 3: mechanical/compendium integration (structured spell, item and feat associations and safe snapshot portability); design to be agreed before expanding character mechanics. Preserve existing RC3 and main. No new application code in this acceptance commit.
