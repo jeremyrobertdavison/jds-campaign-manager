@@ -4,6 +4,7 @@ import type { CampaignSummary, CampaignStatus } from '../../../shared/campaign'
 import { characterAbilities, characterInput, characterModifier, filterCharacters, newCharacterDraft, validateCharacter,
   type CharacterAction, type CharacterInput, type CharacterKind, type CharacterRecord, type CharacterSort } from '../../../shared/character'
 import ActionModal from './ActionModal'
+import CharacterSheet, { CharacterSheetEditor } from './CharacterSheet'
 
 const tabs: { value: CampaignStatus; label: string }[] = [
   { value: 'active', label: 'Active' }, { value: 'archived', label: 'Archived' }, { value: 'deleted', label: 'Trash' }
@@ -75,6 +76,7 @@ function CharacterEditor({campaignId,kind,record,blocked,onCancel,onSaved}: {
         </div>
         <label>Notes<textarea rows={5} maxLength={10000} value={draft.notes} onChange={e=>field('notes',e.target.value)}/></label>
       </fieldset>
+      <CharacterSheetEditor draft={draft} blocked={busy||blocked} onChange={sheet=>field('sheet',sheet)}/>
       <p className="muted">Blank numbers remain unknown; no class, species, armor or hit point rules are applied automatically. All changes are local until saved.</p>
       {error&&<p className="notice" role="alert">{error}</p>}
       <div className="controls editor-actions"><button type="button" className="outline" disabled={busy} onClick={onCancel}>Cancel</button>
@@ -168,7 +170,7 @@ export default function CharacterManager({campaign,kind,blocked}: {campaign:Camp
     {dialog?.type==='view'&&<ActionModal titleId="character-detail-title" wide onCancel={()=>setDialog(null)} initialFocus="#character-detail-title">
       <div className="campaign-form"><div><p className="eyebrow">{title.toUpperCase()} · {dialog.record.status.toUpperCase()}</p><h2 tabIndex={-1} id="character-detail-title">{dialog.record.name}</h2>
         <p>{subtitle(dialog.record)}{dialog.record.playerName?' · Player: '+dialog.record.playerName:''}</p></div>
-        <StatBlock record={dialog.record}/><h3>Notes</h3><p className="character-notes">{dialog.record.notes||'No notes yet.'}</p>
+        <StatBlock record={dialog.record}/><CharacterSheet record={dialog.record}/><h3>Notes</h3><p className="character-notes">{dialog.record.notes||'No notes yet.'}</p>
         <div className="controls editor-actions"><button className="outline" onClick={()=>setDialog(null)}>Close</button></div></div>
     </ActionModal>}
   </>
