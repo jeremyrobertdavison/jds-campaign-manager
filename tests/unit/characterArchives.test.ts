@@ -11,6 +11,7 @@ import { listCharacters, saveCharacter } from '../../src/main/storage/characters
 import { newCharacterDraft, characterInput } from '../../src/shared/character'
 import { emptyCharacterSheet, deriveCharacterSheet } from '../../src/shared/characterSheet'
 import { emptyInventory, newInventoryItem } from '../../src/shared/characterInventory'
+import { emptySpellcasting, newCastingProfile, newAssignedSpell, castSpell } from '../../src/shared/characterSpellcasting'
 import { createBackup } from '../../src/main/backup/createBackup'
 import { inspectBackup, withInspectedBackup } from '../../src/main/backup/inspectBackup'
 import { previewCampaignImport, previewRestore, restoreBackup } from '../../src/main/backup/restoreBackup'
@@ -167,4 +168,30 @@ it('round-trips inventory with prior revisions, coins and independent campaign c
   saveCharacter(b,copied.id,changed,identity(copy))
   assert.equal(listCharacters(b,c.id)[0].inventory!.coins.gp,125)
   assert.equal(listCharacters(b,copied.id)[0].inventory!.coins.gp,3)
+}))
+
+it('preserves earlier character revisions and restores spellcasting resources through backup and campaign copy',()=>fixture(async(a,ar,b,br,dir)=>{
+  const c=createCampaign(a,{name:'Spellcasting history',description:''}),inventory=emptyInventory(),old=saveCharacter(a,c.id,{...draft('Caster'),inventory})
+  const previous=a.prepare('SELECT envelope_json,revision_hash FROM revisions WHERE revision_id=?').get(old.revisionId)
+  const spellcasting=emptySpellcasting()
+  spellcasting.profiles=[{...newCastingProfile('wizard'),ability:'int'}]
+  spellcasting.spells=[{...newAssignedSpell('web','wizard'),name:'Web',level:2,concentration:true,status:'prepared'}]
+  spellcasting.slots[1]={max:2,used:0}
+  const updated=saveCharacter(a,c.id,{...characterInput(old),spellcasting},identity(old))
+  const cast=saveCharacter(a,c.id,{...characterInput(updated),spellcasting:castSpell(updated.spellcasting!,'web',{mode:'slot',level:2})},identity(updated))
+  assert.equal(cast.spellcasting!.slots[1].used,1)
+  assert.deepEqual(a.prepare('SELECT envelope_json,revision_hash FROM revisions WHERE revision_id=?').get(old.revisionId),previous)
+  assert.throws(()=>saveCharacter(a,c.id,{...characterInput(old)},identity(cast)),/spellcasting cannot be silently removed/)
+  assert.throws(()=>saveCharacter(a,c.id,characterInput(cast),identity(updated)),/changed/)
+  const backup=join(dir,'spellcasting.jdcbak');await createBackup(a,ar,backup,'0.6.0',prefs)
+  const p=await previewRestore(b,br,backup);await restoreBackup(b,br,backup,p.token,'0.6.0',prefs,false)
+  assert.deepEqual(listCharacters(b,c.id),[cast])
+  const path=join(dir,'spellcasting.jdccmp');await createBackup(a,ar,path,'0.6.0',prefs,c.id)
+  const result=await merge(b,br,path,'Copied spellcasting'),copied=result.library.find(x=>x.name==='Copied spellcasting')!
+  const copy=listCharacters(b,copied.id)[0]
+  assert.deepEqual(copy.spellcasting,cast.spellcasting)
+  const changed=characterInput(copy);changed.spellcasting!.concentration=null;changed.spellcasting!.slots[1].used=0
+  saveCharacter(b,copied.id,changed,identity(copy))
+  assert.equal(listCharacters(b,c.id)[0].spellcasting!.slots[1].used,1)
+  assert.deepEqual(listCharacters(b,c.id)[0].spellcasting!.concentration,{spellId:'web',level:2})
 }))
