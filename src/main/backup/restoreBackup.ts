@@ -1,4 +1,6 @@
 import { isContentKind, validateContent, contentBody, listContent, validateStatus } from '../storage/content'
+import { characterInventory, validateCharacterBody } from '../storage/characters'
+import { isCharacterKind } from '../../shared/character'
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createHash, randomUUID } from 'node:crypto'
 import { link, lstat, mkdir, realpath, rm } from 'node:fs/promises'
@@ -47,7 +49,8 @@ function validateSource(db: DatabaseSync): void {
   const { revisions, ancestry } = graph(db)
   const projections = rows(db,'revision_assets'), assets = rows(db,'assets')
   const campaignIds = new Set(records.filter(r=>r.type_key==='campaign').map(r => r.record_id))
-  if (records.some(r => (r.type_key !== 'campaign' && !isContentKind(r.type_key)) || r.scope_id !== catalog) || scopes.length !== campaignIds.size + 1 || !scopes.some(s => s.scope_id === catalog && s.kind === 'catalog' && s.owner_record_id === null) || scopes.some(s => s.scope_id !== catalog && (s.kind !== 'campaign' || !campaignIds.has(s.owner_record_id))) || heads.length !== records.length || indexes.length !== records.length) throw new Error('Backup contains unsupported records or scopes.')
+  const campaignScopes = new Set(scopes.filter(s => s.kind==='campaign' && campaignIds.has(s.owner_record_id)).map(s => s.scope_id))
+  if (records.some(r => isCharacterKind(r.type_key) ? !campaignScopes.has(r.scope_id) : ((r.type_key !== 'campaign' && !isContentKind(r.type_key)) || r.scope_id !== catalog)) || scopes.length !== campaignIds.size + 1 || !scopes.some(s => s.scope_id === catalog && s.kind === 'catalog' && s.owner_record_id === null) || scopes.some(s => s.scope_id !== catalog && (s.kind !== 'campaign' || !campaignIds.has(s.owner_record_id))) || heads.length !== records.length || indexes.length !== records.length) throw new Error('Backup contains unsupported records or scopes.')
   for (const r of records) requireId(r.record_id)
   for (const s of scopes) requireId(s.scope_id)
   for (const a of assets) requireId(a.asset_id)
@@ -60,11 +63,13 @@ function validateSource(db: DatabaseSync): void {
     if (record.type_key==='campaign') {
     validateInput({name:c.name,description:c.data.description})
     if (c.data.rules_profile !== 'dnd-2024' || !['active','archived','deleted'].includes(c.lifecycle) || c.data.status !== c.lifecycle || c.visibility.mode !== 'dm_only' || !Array.isArray(c.assets) || c.assets.length>1 || c.assets.some((a: {role:string;visibility:string;asset_id:string;reference_id:string}) => a.role !== 'cover' || a.visibility !== 'dm_only' || !uuid.test(a.asset_id) || !uuid.test(a.reference_id))) throw new Error('Unsupported backup campaign revision.')
+    } else if (isCharacterKind(record.type_key)) {
+      validateCharacterBody(record.type_key,c)
     } else {
       const input=validateContent({kind:record.type_key,name:c.name,description:c.data.description,mechanics:c.data.mechanics})
       same(c,contentBody(input,validateStatus(c.lifecycle)),'Unsupported reusable content revision.')
     }
-    const contentIdentity = {type:record.type_key,scope_id:catalog,schema_version:1,content:c}
+    const contentIdentity = {type:record.type_key,scope_id:record.scope_id,schema_version:1,content:c}
     const parentIds = ancestry.get(String(r.revision_id)) ?? []
     if (!Array.isArray(envelope.parent_revision_ids)) throw new Error('Invalid backup revision parents.')
     same([...envelope.parent_revision_ids].sort(),[...parentIds].sort(),'Backup revision parents mismatch.')
@@ -116,10 +121,11 @@ function plan(local: DatabaseSync, source: DatabaseSync, inspection: RestorePrev
     return dispositionFor(c)
   })
   const content=listContent(source).map(dispositionFor)
+  const characters=characterInventory(source).map(c=>({...c,...dispositionFor(c)}))
   // Fingerprint source checksums plus all local authoritative state, not timestamps alone.
   const state = [...tables,'record_heads','record_index'].map(t=>[t,rows(local,t).map(r=>JSON.stringify(r)).sort()])
-  const token = createHash('sha256').update(JSON.stringify([fingerprint,state,campaigns,content])).digest('hex')
-  return {inspection,token,campaigns,content}
+  const token = createHash('sha256').update(JSON.stringify([fingerprint,state,campaigns,content,characters])).digest('hex')
+  return {inspection,token,campaigns,content,characters}
 }
 export function previewRestore(db: DatabaseSync, root: string, path: string): Promise<RestorePreview> {
   return withInspectedBackup(root,path,async (inspection,source,_stage,fingerprint)=>plan(db,source,inspection,fingerprint))
@@ -178,7 +184,7 @@ export function restoreBackup(db: DatabaseSync, root: string, path: string, toke
         db.exec('BEGIN IMMEDIATE')
         try {
           for (const table of tables) insertRows(db,source,table)
-          for (const c of [...preview.campaigns,...preview.content]) if (c.disposition==='import' || c.disposition==='update') {
+          for (const c of [...preview.campaigns,...preview.content,...preview.characters]) if (c.disposition==='import' || c.disposition==='update') {
             const head = source.prepare('SELECT revision_id FROM record_heads WHERE record_id=?').get(c.id)!
             db.prepare('INSERT INTO record_heads VALUES (?,?) ON CONFLICT(record_id) DO UPDATE SET revision_id=excluded.revision_id').run(c.id,head.revision_id as string)
             const index = source.prepare('SELECT * FROM record_index WHERE record_id=?').get(c.id)!
@@ -190,7 +196,7 @@ export function restoreBackup(db: DatabaseSync, root: string, path: string, toke
           const library = listCampaigns(db)
           db.exec('COMMIT'); committed=true
           const restoredPrefs = restorePreferences ? {...inspection.preferences,activeCampaignId: library.some(c=>c.id===inspection.preferences.activeCampaignId && c.status==='active') ? inspection.preferences.activeCampaignId : null} : null
-          return {campaigns:preview.campaigns,content:preview.content,safetyBackup,preferences:restoredPrefs,library}
+          return {campaigns:preview.campaigns,content:preview.content,characters:preview.characters,safetyBackup,preferences:restoredPrefs,library}
         } catch (e) { db.exec('ROLLBACK'); throw e }
       } finally {
         if (!committed) for (const file of published) await rm(file,{force:true}).catch(()=>{})
