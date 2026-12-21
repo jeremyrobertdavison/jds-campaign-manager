@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { it } from 'vitest'
+import type { DatabaseSync } from 'node:sqlite'
+import { openStorage } from '../../src/main/storage/database'
+import { createCampaign, changeCampaignStatus, listCampaigns } from '../../src/main/storage/campaigns'
+import { listCharacters, saveCharacter } from '../../src/main/storage/characters'
+import { newCharacterDraft, characterInput } from '../../src/shared/character'
+import { createBackup } from '../../src/main/backup/createBackup'
+import { inspectBackup, withInspectedBackup } from '../../src/main/backup/inspectBackup'
+import { previewCampaignImport, previewRestore, restoreBackup } from '../../src/main/backup/restoreBackup'
+
+const prefs = { theme: 'dark', activeCampaignId: null } as const
+const identity = (r: { id: string; revisionId: string }) => ({ id: r.id, revisionId: r.revisionId })
+const draft = (name: string, kind: 'character' | 'npc' = 'character') => ({
+  ...newCharacterDraft(kind), name, maxHP: 30, currentHP: 21
+})
+async function fixture(run: (a: DatabaseSync, ar: string, b: DatabaseSync, br: string, dir: string) => Promise<void>) {
+  const dir = mkdtempSync(join(tmpdir(), 'jdcm-character-archive-')), ar=join(dir,'a'), br=join(dir,'b')
+  const a = await openStorage(ar), b = await openStorage(br)
+  try { await run(a.db,ar,b.db,br,dir) }
+  finally { a.db.close(); b.db.close(); rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100}) }
+}
+async function merge(db: DatabaseSync, root: string, path: string, copyName?: string) {
+  const p = await previewCampaignImport(db,root,path)
+  return restoreBackup(db,root,path,p.token,'0.6.0',prefs,false,undefined,'jdccmp',copyName)
+}
+it('full backup restores PC and NPC history and includes them in inventory and preview', () => fixture(async(a,ar,b,br,dir)=>{
+  const c=createCampaign(a,{name:'Adventure',description:''}), unrelated=createCampaign(b,{name:'Local',description:''})
+  const original=saveCharacter(a,c.id,draft('Alder')), npc=saveCharacter(a,c.id,draft('Guide','npc'))
+  const updated=saveCharacter(a,c.id,{...characterInput(original),currentHP:7},identity(original))
+  const path=join(dir,'full.jdcbak')
+  const result=await createBackup(a,ar,path,'0.6.0',prefs)
+  assert.equal(result.recordCount,3);assert.equal(result.revisionCount,4)
+  const inspected=await inspectBackup(br,path)
+  assert.deepEqual(inspected.characters.map(x=>x.id).sort(),[updated.id,npc.id].sort())
+  const preview=await previewRestore(b,br,path)
+  assert.equal(preview.characters.length,2);assert.ok(preview.characters.every(x=>x.disposition==='import'&&x.campaignId===c.id))
+  const restored=await restoreBackup(b,br,path,preview.token,'0.6.0',prefs,false)
+  assert.equal(restored.characters.length,2);assert.ok(existsSync(restored.safetyBackup.path))
+  assert.deepEqual(listCharacters(b,c.id),listCharacters(a,c.id))
+  assert.equal(b.prepare('SELECT count(*) AS n FROM revisions WHERE record_id=?').get(original.id)?.n,2)
+  assert.ok(listCampaigns(b).some(x=>x.id===unrelated.id))
+  const reopened=await openStorage(br)
+  try { assert.deepEqual(listCharacters(reopened.db,c.id),listCharacters(a,c.id)) } finally { reopened.db.close() }
+}))
+it('campaign archive includes all selected child revisions and excludes unrelated campaign records',()=>fixture(async(a,ar,b,br,dir)=>{
+  const c=createCampaign(a,{name:'Selected',description:''}), other=createCampaign(a,{name:'Private',description:''})
+  const pc=saveCharacter(a,c.id,draft('Hero'));saveCharacter(a,c.id,{...characterInput(pc),currentHP:11},identity(pc))
+  const npc=saveCharacter(a,c.id,draft('Guide','npc')), hidden=saveCharacter(a,other.id,draft('Private character'))
+  const path=join(dir,'selected.jdccmp')
+  const exported=await createBackup(a,ar,path,'0.6.0',prefs,c.id)
+  assert.equal(exported.recordCount,3);assert.equal(exported.revisionCount,4)
+  await withInspectedBackup(br,path,async(i,db)=>{
+    assert.deepEqual(i.characters.map(x=>x.id).sort(),[pc.id,npc.id].sort())
+    assert.equal(db.prepare('SELECT 1 FROM records WHERE record_id=?').get(hidden.id),undefined)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM scopes').get()?.n,2)
+  },false,'jdccmp')
+  const result=await merge(b,br,path);assert.equal(result.characters.length,2)
+  assert.deepEqual(listCharacters(b,c.id),listCharacters(a,c.id));assert.equal(listCampaigns(b).length,1)
+  assert.ok((await merge(b,br,path)).characters.every(x=>x.disposition==='unchanged'))
+}))
+it('independent campaign copy assigns fresh child identities and retains only current heads',()=>fixture(async(a,ar,b,br,dir)=>{
+  const c=createCampaign(a,{name:'Original',description:''}), pc=saveCharacter(a,c.id,draft('Hero'))
+  saveCharacter(a,c.id,{...characterInput(pc),currentHP:9},identity(pc));saveCharacter(a,c.id,draft('Guide','npc'))
+  changeCampaignStatus(a,c.id,'archive','active')
+  const path=join(dir,'copy.jdccmp');await createBackup(a,ar,path,'0.6.0',prefs,c.id)
+  await merge(b,br,path)
+  const copied=await merge(b,br,path,'Independent'), campaign=copied.library.find(x=>x.name==='Independent')!
+  const original=listCharacters(b,c.id), copies=listCharacters(b,campaign.id)
+  assert.equal(campaign.status,'active');assert.equal(copies.length,2)
+  for(const copy of copies){
+    const old=original.find(x=>x.name===copy.name)!
+    assert.notEqual(copy.id,old.id);assert.notEqual(copy.revisionId,old.revisionId);assert.equal(copy.scopeId,campaign.scopeId)
+    assert.deepEqual(characterInput(copy),characterInput(old))
+    assert.equal(b.prepare('SELECT count(*) AS n FROM revisions WHERE record_id=?').get(copy.id)?.n,1)
+  }
+  const hero=copies.find(x=>x.name==='Hero')!
+  saveCharacter(b,campaign.id,{...characterInput(hero),currentHP:0},identity(hero))
+  assert.equal(listCharacters(b,c.id).find(x=>x.name==='Hero')?.currentHP,9)
+}))
+it('merges character descendants, retains newer local heads and preserves divergent histories',()=>fixture(async(a,ar,b,br,dir)=>{
+  const c=createCampaign(a,{name:'Adventure',description:''}), root=saveCharacter(a,c.id,draft('Hero'))
+  const p1=join(dir,'1.jdccmp');await createBackup(a,ar,p1,'0.6.0',prefs,c.id);await merge(b,br,p1)
+  const newer=saveCharacter(a,c.id,{...characterInput(root),currentHP:15},identity(root))
+  const p2=join(dir,'2.jdccmp');await createBackup(a,ar,p2,'0.6.0',prefs,c.id)
+  assert.equal((await merge(b,br,p2)).characters[0].disposition,'update')
+  assert.equal((await merge(b,br,p1)).characters[0].disposition,'keep-local')
+  const local=listCharacters(b,c.id)[0];saveCharacter(b,c.id,{...characterInput(local),currentHP:3},identity(local))
+  saveCharacter(a,c.id,{...characterInput(newer),currentHP:5},identity(newer))
+  const p3=join(dir,'3.jdccmp');await createBackup(a,ar,p3,'0.6.0',prefs,c.id)
+  const result=await merge(b,br,p3)
+  assert.equal(result.characters[0].disposition,'conflict');assert.equal(result.characters[0].hasConflict,true)
+  const active=listCharacters(b,c.id)[0];assert.equal(active.currentHP,3);assert.equal(active.hasRevisionConflict,true)
+  assert.equal(b.prepare('SELECT count(*) AS n FROM revisions WHERE record_id=?').get(root.id)?.n,4)
+  assert.throws(()=>saveCharacter(b,c.id,{...characterInput(active),currentHP:2},identity(active)),/changed/)
+}))
+it('full backup preserves characters belonging to campaigns in Trash',()=>fixture(async(a,ar,b,br,dir)=>{
+  const c=createCampaign(a,{name:'Trashed',description:''}), pc=saveCharacter(a,c.id,draft('Hero'))
+  changeCampaignStatus(a,c.id,'delete','active')
+  const path=join(dir,'trash.jdcbak');await createBackup(a,ar,path,'0.6.0',prefs)
+  const p=await previewRestore(b,br,path);assert.equal(p.characters[0].id,pc.id)
+  await restoreBackup(b,br,path,p.token,'0.6.0',prefs,false)
+  assert.equal(listCampaigns(b)[0].status,'deleted')
+  assert.equal(b.prepare('SELECT count(*) AS n FROM records WHERE record_id=?').get(pc.id)?.n,1)
+}))
+it('rejects stale restore previews when local character revisions change',()=>fixture(async(a,ar,b,br,dir)=>{
+  const c=createCampaign(a,{name:'Adventure',description:''});saveCharacter(a,c.id,draft('Hero'))
+  const path=join(dir,'stale.jdccmp');await createBackup(a,ar,path,'0.6.0',prefs,c.id);await merge(b,br,path)
+  const p=await previewCampaignImport(b,br,path), local=listCharacters(b,c.id)[0]
+  saveCharacter(b,c.id,{...characterInput(local),currentHP:2},identity(local))
+  await assert.rejects(restoreBackup(b,br,path,p.token,'0.6.0',prefs,false,undefined,'jdccmp'),/changed/)
+  assert.equal(listCharacters(b,c.id)[0].currentHP,2)
+}))
