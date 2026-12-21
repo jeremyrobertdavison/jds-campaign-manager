@@ -249,3 +249,19 @@ button.dice-link:focus-visible { outline:2px solid var(--accent); outline-offset
   .character-fields, .character-score-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .character-abilities { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
+
+/* Stage 3A character sheet */
+.character-sheet { display:grid; gap:.7rem; min-width:0; }
+.character-sheet h3,.character-sheet h4 { margin:.4rem 0; }
+.character-sheet-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; }
+.character-sheet-summary > div { display:grid; align-content:start; gap:.4rem; border:1px solid currentColor; border-radius:.35rem; padding:.6rem; }
+.character-sheet-summary strong { font-size:1.25rem; }
+.character-sheet-table { width:100%; border-collapse:collapse; font-size:.9rem; }
+.character-sheet-table th,.character-sheet-table td { text-align:left; border-bottom:1px solid currentColor; padding:.5rem .35rem; overflow-wrap:anywhere; }
+.character-sheet-table th[scope=row] { font-weight:500; }
+.character-roll-value { display:inline-flex; align-items:center; flex-wrap:wrap; gap:.4rem; }
+.character-roll-value button:disabled { opacity:.65; cursor:default; text-decoration:none; }
+.character-mechanics-editor { display:grid; gap:.6rem; margin-top:.6rem; }
+.character-mechanic-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:.5rem; align-items:end; padding:.5rem 0; border-bottom:1px solid currentColor; }
+.character-mechanic-row input,.character-mechanic-row select { width:100%; min-width:0; box-sizing:border-box; }
+@media(max-width:650px) { .character-sheet-summary { grid-template-columns:1fr; } .character-sheet-table { font-size:.8rem; } }
