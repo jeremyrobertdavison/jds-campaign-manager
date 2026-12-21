@@ -1,3 +1,4 @@
+import { listCharacters, saveCharacter, duplicateCharacter, changeCharacterStatus } from './storage/characters'
 import { resolveFoundryCreature, writeFoundryNpcArchive } from './foundryNpcFiles'
 import { validateFoundryNpcOptions } from '../shared/foundryNpc'
 import { readFoundryFile, writeFoundryFiles } from './foundryFiles'
@@ -355,6 +356,23 @@ void app.whenReady().then(async () => {
   ipcMain.handle('jdcm:save-creature-artwork',(event,raw:unknown,existing:unknown,changes:unknown)=>{validateSender(event);requireWritableStorage();if(!storage)throw new Error('Storage unavailable');return saveCreatureArtwork(storage.db,dataRoot,raw,existing,changes)})
   ipcMain.handle('jdcm:get-creature-artwork',(event,id:unknown)=>{validateSender(event);if(!storage)throw new Error('Storage unavailable');return loadCreatureArtwork(storage.db,dataRoot,id)})
   ipcMain.handle('jdcm:save-content', (event, raw: unknown, existing?: unknown) => { validateSender(event); requireWritableStorage(); if (!storage) throw new Error('Storage unavailable'); return saveContent(storage.db,raw,existing) })
+
+  ipcMain.handle('jdcm:list-characters', (event,campaignId:unknown) => {
+    validateSender(event); if(!storage)throw new Error('Storage unavailable')
+    return listCharacters(storage.db,campaignId)
+  })
+  ipcMain.handle('jdcm:save-character', (event,campaignId:unknown,input:unknown,existing?:unknown) => {
+    validateSender(event);requireWritableStorage();if(!storage||inspectionInProgress)throw new Error('Storage unavailable or busy')
+    return saveCharacter(storage.db,campaignId,input,existing)
+  })
+  ipcMain.handle('jdcm:duplicate-character', (event,campaignId:unknown,identity:unknown) => {
+    validateSender(event);requireWritableStorage();if(!storage||inspectionInProgress)throw new Error('Storage unavailable or busy')
+    return duplicateCharacter(storage.db,campaignId,identity)
+  })
+  ipcMain.handle('jdcm:change-character-status', (event,campaignId:unknown,identity:unknown,action:unknown) => {
+    validateSender(event);requireWritableStorage();if(!storage||inspectionInProgress)throw new Error('Storage unavailable or busy')
+    return changeCharacterStatus(storage.db,campaignId,identity,action)
+  })
 
   ipcMain.handle('jdcm:list-campaigns', (event) => {
     validateSender(event)
