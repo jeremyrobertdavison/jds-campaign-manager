@@ -24,5 +24,5 @@ export default function ActionModal({titleId,children,onCancel,busy=false,blocke
     dialog.scrollTop=0
     return()=>{if(dialog.open)dialog.close()}
   },[initialFocus])
-  return <dialog ref={ref} className={`campaign-dialog${compact?' campaign-confirm':wide?' action-dialog-wide':''}`} aria-labelledby={titleId} aria-busy={busy} onCancel={event=>{event.preventDefault();if(!busy&&(!canCancel||canCancel()))onCancel()}}>{blocked&&!busy&&<p role="status" className="notice action-blocked">Another operation is in progress. Changes are temporarily unavailable; you can still cancel this dialog.</p>}{children}</dialog>
+  return <dialog ref={ref} className={`campaign-dialog${compact?' campaign-confirm':wide?' action-dialog-wide':''}`} aria-labelledby={titleId} aria-busy={busy} onCancel={event=>{if(event.target!==event.currentTarget)return;event.preventDefault();if(!busy&&(!canCancel||canCancel()))onCancel()}}>{blocked&&!busy&&<p role="status" className="notice action-blocked">Another operation is in progress. Changes are temporarily unavailable; you can still cancel this dialog.</p>}{children}</dialog>
 }
