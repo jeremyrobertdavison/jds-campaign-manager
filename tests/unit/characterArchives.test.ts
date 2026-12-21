@@ -12,6 +12,9 @@ import { newCharacterDraft, characterInput } from '../../src/shared/character'
 import { emptyCharacterSheet, deriveCharacterSheet } from '../../src/shared/characterSheet'
 import { emptyInventory, newInventoryItem } from '../../src/shared/characterInventory'
 import { emptySpellcasting, newCastingProfile, newAssignedSpell, castSpell } from '../../src/shared/characterSpellcasting'
+import { emptyFeatures, newFeatureAssignment, newFeaturePool, useFeature, recoverFeatureResources } from '../../src/shared/characterFeatures'
+import { newAbility } from '../../src/shared/abilityTemplates'
+import { restoreSpellResources } from '../../src/shared/characterSpellcasting'
 import { createBackup } from '../../src/main/backup/createBackup'
 import { inspectBackup, withInspectedBackup } from '../../src/main/backup/inspectBackup'
 import { previewCampaignImport, previewRestore, restoreBackup } from '../../src/main/backup/restoreBackup'
@@ -194,4 +197,35 @@ it('preserves earlier character revisions and restores spellcasting resources th
   saveCharacter(b,copied.id,changed,identity(copy))
   assert.equal(listCharacters(b,c.id)[0].spellcasting!.slots[1].used,1)
   assert.deepEqual(listCharacters(b,c.id)[0].spellcasting!.concentration,{spellId:'web',level:2})
+}))
+
+it('preserves feature resources, source data and earlier revisions in full backup and independent campaign copies',()=>fixture(async(a,ar,b,br,dir)=>{
+  const c=createCampaign(a,{name:'Feature history',description:''}),spellcasting=emptySpellcasting()
+  spellcasting.slots[0]={max:2,used:1}
+  const old=saveCharacter(a,c.id,{...draft('Hero'),spellcasting})
+  const previous=a.prepare('SELECT envelope_json,revision_hash FROM revisions WHERE revision_id=?').get(old.revisionId)
+  const features=emptyFeatures(),component={...newAbility(),name:'Focus',usage:{max:3,recovery:'long-rest' as const}}
+  features.design.components=[component]
+  features.pools=[{...newFeaturePool('focus'),max:5,short:1}]
+  features.assignments=[{...newFeatureAssignment(component),poolId:'focus',poolCost:2,short:1}]
+  const used=useFeature(useFeature(features,component.id),component.id)
+  const updated=saveCharacter(a,c.id,{...characterInput(old),features:used},identity(old))
+  assert.equal(updated.features!.pools[0].used,4)
+  assert.deepEqual(a.prepare('SELECT envelope_json,revision_hash FROM revisions WHERE revision_id=?').get(old.revisionId),previous)
+  assert.throws(()=>saveCharacter(a,c.id,characterInput(old),identity(updated)),/features cannot be silently removed/)
+  const rested=saveCharacter(a,c.id,{...characterInput(updated),features:recoverFeatureResources(used,'short'),spellcasting:restoreSpellResources(updated.spellcasting!,'short')},identity(updated))
+  assert.equal(rested.features!.pools[0].used,3)
+  assert.equal(rested.features!.assignments[0].used,1)
+  assert.equal(rested.spellcasting!.slots[0].used,1)
+  const backup=join(dir,'features.jdcbak');await createBackup(a,ar,backup,'0.6.0',prefs)
+  const preview=await previewRestore(b,br,backup);await restoreBackup(b,br,backup,preview.token,'0.6.0',prefs,false)
+  assert.deepEqual(listCharacters(b,c.id),[rested])
+  const archive=join(dir,'features.jdccmp');await createBackup(a,ar,archive,'0.6.0',prefs,c.id)
+  const result=await merge(b,br,archive,'Copied features'),copied=result.library.find(x=>x.name==='Copied features')!
+  const copy=listCharacters(b,copied.id)[0]
+  assert.deepEqual(copy.features,rested.features)
+  const changed=characterInput(copy);changed.features!.pools[0].used=0
+  saveCharacter(b,copied.id,changed,identity(copy))
+  assert.equal(listCharacters(b,c.id)[0].features!.pools[0].used,3)
+  assert.equal(listCharacters(b,copied.id)[0].features!.pools[0].used,0)
 }))
