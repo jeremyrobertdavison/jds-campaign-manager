@@ -9,6 +9,7 @@ import { openStorage } from '../../src/main/storage/database'
 import { createCampaign, changeCampaignStatus, listCampaigns } from '../../src/main/storage/campaigns'
 import { listCharacters, saveCharacter } from '../../src/main/storage/characters'
 import { newCharacterDraft, characterInput } from '../../src/shared/character'
+import { emptyCharacterSheet, deriveCharacterSheet } from '../../src/shared/characterSheet'
 import { createBackup } from '../../src/main/backup/createBackup'
 import { inspectBackup, withInspectedBackup } from '../../src/main/backup/inspectBackup'
 import { previewCampaignImport, previewRestore, restoreBackup } from '../../src/main/backup/restoreBackup'
@@ -114,4 +115,35 @@ it('rejects stale restore previews when local character revisions change',()=>fi
   saveCharacter(b,c.id,{...characterInput(local),currentHP:2},identity(local))
   await assert.rejects(restoreBackup(b,br,path,p.token,'0.6.0',prefs,false,undefined,'jdccmp'),/changed/)
   assert.equal(listCharacters(b,c.id)[0].currentHP,2)
+}))
+
+it('preserves legacy revision bytes when adding sheet settings and round-trips both formats in full backup',()=>fixture(async(a,ar,b,br,dir)=>{
+  const c=createCampaign(a,{name:'Mixed history',description:''}), old=saveCharacter(a,c.id,draft('Hero'))
+  const original=a.prepare('SELECT envelope_json,revision_hash FROM revisions WHERE revision_id=?').get(old.revisionId)
+  const sheet=emptyCharacterSheet();sheet.proficiencyOverride=3;sheet.skills.perception.proficiency='expertise';sheet.initiativeOverride=0
+  const updated=saveCharacter(a,c.id,{...characterInput(old),sheet,abilityScores:{...old.abilityScores,wis:14}},identity(old))
+  assert.deepEqual(a.prepare('SELECT envelope_json,revision_hash FROM revisions WHERE revision_id=?').get(old.revisionId),original)
+  assert.equal(JSON.parse(String(original?.envelope_json)).content.data.format,'character-v1')
+  const v2=a.prepare('SELECT envelope_json FROM revisions WHERE revision_id=?').get(updated.revisionId)
+  assert.equal(JSON.parse(String(v2?.envelope_json)).content.data.format,'character-v2')
+  assert.throws(()=>saveCharacter(a,c.id,draft('Hero'),identity(updated)),/silently removed/)
+  const path=join(dir,'sheets.jdcbak');await createBackup(a,ar,path,'0.6.0',prefs)
+  const p=await previewRestore(b,br,path);await restoreBackup(b,br,path,p.token,'0.6.0',prefs,false)
+  assert.deepEqual(listCharacters(b,c.id),[updated])
+  assert.deepEqual(b.prepare('SELECT envelope_json,revision_hash FROM revisions WHERE revision_id=?').get(old.revisionId),original)
+  assert.equal(deriveCharacterSheet(listCharacters(b,c.id)[0]).passivePerception.value,18)
+}))
+it('copies sheet settings through campaign archives without coupling the original and new characters',()=>fixture(async(a,ar,b,br,dir)=>{
+  const c=createCampaign(a,{name:'Original sheet',description:''}),sheet=emptyCharacterSheet()
+  sheet.proficiencyOverride=4;sheet.saves.dex.proficiency='proficient';sheet.skills.stealth.override=-2
+  const original=saveCharacter(a,c.id,{...draft('Guide','npc'),sheet})
+  const path=join(dir,'sheets.jdccmp');await createBackup(a,ar,path,'0.6.0',prefs,c.id)
+  await merge(b,br,path)
+  const result=await merge(b,br,path,'Copied sheet'), copied=result.library.find(x=>x.name==='Copied sheet')!
+  const copy=listCharacters(b,copied.id)[0]
+  assert.notEqual(copy.id,original.id);assert.deepEqual(copy.sheet,original.sheet)
+  const changed=characterInput(copy);changed.sheet!.skills.stealth.override=0
+  saveCharacter(b,copied.id,changed,identity(copy))
+  assert.equal(listCharacters(b,c.id)[0].sheet!.skills.stealth.override,-2)
+  assert.equal(listCharacters(b,copied.id)[0].sheet!.skills.stealth.override,0)
 }))
