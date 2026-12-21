@@ -7,7 +7,9 @@ import ActionModal from './ActionModal'
 import CharacterSheet, { CharacterSheetEditor } from './CharacterSheet'
 import InventoryView, { CharacterInventoryEditor } from './CharacterInventory'
 import SpellcastingView, { SpellcastingEditor } from './CharacterSpellcasting'
-import type { SpellcastingState } from '../../../shared/characterSpellcasting'
+import { restoreSpellResources, type SpellcastingState } from '../../../shared/characterSpellcasting'
+import CharacterFeaturesView, { CharacterFeaturesEditor } from './CharacterFeatures'
+import { recoverFeatureResources, type CharacterFeatures } from '../../../shared/characterFeatures'
 import { equipmentArmorClass } from '../../../shared/characterInventory'
 
 const tabs: { value: CampaignStatus; label: string }[] = [
@@ -83,6 +85,7 @@ function CharacterEditor({campaignId,kind,record,blocked,onCancel,onSaved}: {
       <CharacterSheetEditor draft={draft} blocked={busy||blocked} onChange={sheet=>field('sheet',sheet)}/>
       <CharacterInventoryEditor draft={draft} blocked={busy||blocked} onChange={inventory=>field('inventory',inventory)}/>
       <SpellcastingEditor draft={draft} blocked={busy||blocked} onChange={spellcasting=>field('spellcasting',spellcasting)}/>
+      <CharacterFeaturesEditor draft={draft} blocked={busy||blocked} onChange={features=>field('features',features)}/>
       <p className="muted">Blank numbers remain unknown; no class, species, armor or hit point rules are applied automatically. All changes are local until saved.</p>
       {error&&<p className="notice" role="alert">{error}</p>}
       <div className="controls editor-actions"><button type="button" className="outline" disabled={busy} onClick={onCancel}>Cancel</button>
@@ -132,14 +135,14 @@ export default function CharacterManager({campaign,kind,blocked}: {campaign:Camp
   },[campaign.id,reload])
   const visible=filterCharacters(records??[],campaign.id,kind,status,search,sort)
   const canWrite=!blocked&&campaign.status==='active'&&records!==null&&!error
-  async function saveCasting(record:CharacterRecord,spellcasting:SpellcastingState):Promise<void>{
+  async function saveResources(record:CharacterRecord,patch:Partial<{spellcasting:SpellcastingState;features:CharacterFeatures}>):Promise<void>{
     if(castingLock.current||!canWrite||record.status!=='active'||record.hasRevisionConflict)return
     castingLock.current=true;setCastingBusy(true);setCastingError('')
     try{
-      const updated=await window.jdcm.saveCharacter(campaign.id,validateCharacter({...characterInput(record),spellcasting}),identity(record))
+      const updated=await window.jdcm.saveCharacter(campaign.id,validateCharacter({...characterInput(record),...patch}),identity(record))
       setRecords(old=>[...(old??[]).filter(r=>r.id!==updated.id),updated])
       setDialog(old=>old?.type==='view'&&old.record.id===updated.id?{type:'view',record:updated}:old)
-      setNotice(updated.name+' spellcasting resources saved.')
+      setNotice(updated.name+' resources saved.')
     }catch(e){setCastingError(String(e))}
     finally{castingLock.current=false;setCastingBusy(false)}
   }
@@ -189,7 +192,7 @@ export default function CharacterManager({campaign,kind,blocked}: {campaign:Camp
     {dialog?.type==='view'&&<ActionModal titleId="character-detail-title" wide busy={castingBusy} canCancel={()=>!castingLock.current} onCancel={()=>{if(!castingLock.current)setDialog(null)}} initialFocus="#character-detail-title">
       <div className="campaign-form"><div><p className="eyebrow">{title.toUpperCase()} · {dialog.record.status.toUpperCase()}</p><h2 tabIndex={-1} id="character-detail-title">{dialog.record.name}</h2>
         <p>{subtitle(dialog.record)}{dialog.record.playerName?' · Player: '+dialog.record.playerName:''}</p></div>
-        <StatBlock record={dialog.record}/><CharacterSheet record={dialog.record}/><InventoryView record={dialog.record}/><SpellcastingView record={dialog.record} blocked={blocked||castingBusy} onChange={canWrite&&dialog.record.status==='active'&&!dialog.record.hasRevisionConflict?s=>{void saveCasting(dialog.record,s)}:undefined}/>{castingError&&<p role="alert" className="notice">{castingError}</p>}{castingBusy&&<p role="status">Saving casting resources…</p>}<h3>Notes</h3><p className="character-notes">{dialog.record.notes||'No notes yet.'}</p>
+        <StatBlock record={dialog.record}/><CharacterSheet record={dialog.record}/><InventoryView record={dialog.record}/><SpellcastingView record={dialog.record} blocked={blocked||castingBusy} onChange={canWrite&&dialog.record.status==='active'&&!dialog.record.hasRevisionConflict?s=>{void saveResources(dialog.record,{spellcasting:s})}:undefined} onRest={canWrite&&dialog.record.status==='active'&&!dialog.record.hasRevisionConflict?rest=>{const record=dialog.record;void saveResources(record,{...(record.spellcasting?{spellcasting:restoreSpellResources(record.spellcasting,rest)}:{}),...(record.features?{features:recoverFeatureResources(record.features,rest)}:{})})}:undefined}/><CharacterFeaturesView record={dialog.record} blocked={blocked||castingBusy} onChange={canWrite&&dialog.record.status==='active'&&!dialog.record.hasRevisionConflict?features=>{void saveResources(dialog.record,{features})}:undefined}/>{castingError&&<p role="alert" className="notice">{castingError}</p>}{castingBusy&&<p role="status">Saving character resources…</p>}<h3>Notes</h3><p className="character-notes">{dialog.record.notes||'No notes yet.'}</p>
         <div className="controls editor-actions">{dialog.record.status==='active'&&!dialog.record.hasRevisionConflict&&<button className="outline" disabled={!canWrite||castingBusy} onClick={()=>setDialog({type:'edit',record:dialog.record})}>Edit character</button>}<button className="outline" disabled={castingBusy} onClick={()=>setDialog(null)}>Close</button></div></div>
     </ActionModal>}
   </>
