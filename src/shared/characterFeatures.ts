@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { validateCreatureDesign, type CreatureDesign, type CreatureComponent } from './creatureDesign'
+import { cloneCreatureDesign, validateCreatureDesign, type CreatureDesign, type CreatureComponent } from './creatureDesign'
 import { abilityBundle, addAbilityBundle, type AbilityBundle } from './abilityTemplates'
 import { rollDice } from './dice'
 
@@ -59,7 +59,8 @@ export function validateCharacterFeatures(v:unknown):CharacterFeatures{
 }
 export function assignFeatureBundle(raw:CharacterFeatures,bundle:AbilityBundle,category:FeatureCategory='creature'):CharacterFeatures{
   const state=validateCharacterFeatures(raw),valid=abilityBundle(bundle.design,bundle.rootId)
-  const design=addAbilityBundle(state.design,valid)
+  // Reference text is not an executable grant. Do not extract incidental monster-style rolls from entire class/origin references.
+  const design=category==='creature'?addAbilityBundle(state.design,valid):validateCreatureDesign({...state.design,components:[...state.design.components,...cloneCreatureDesign(valid.design).components]})
   const added=design.components.slice(state.design.components.length)
   return validateCharacterFeatures({...state,design,assignments:[...state.assignments,...added.map(c=>newFeatureAssignment(c,category))]})
 }
