@@ -26,3 +26,28 @@ Deferred: combat encounter builder (v0.7.0), session planner/notes (v0.8.0), tim
   7. Switch campaigns and verify isolation.
   8. Restart and verify persistence.
 Stage 2 core roster accepted. Portrait/token support, revision-conflict resolution and permanent deletion remain unimplemented; do not imply tested. Next Stage 3: mechanical/compendium integration (structured spell, item and feat associations and safe snapshot portability); design to be agreed before expanding character mechanics. Preserve existing RC3 and main. No new application code in this acceptance commit.
+
+## Stage 3A — Interactive character sheet acceptance (2026-12-20)
+Implementation commit 9f7fcfef7535ea45c34837df1f009ecd786618b4; CI 50705270180 completed successfully. Owner reported 18/18 manual acceptance checks passed:
+1. Existing characters open without losing entered data.
+2. Level 5 PC proficiency +3.
+3. Level 9 PC proficiency +4.
+4. Ability modifiers match scores.
+5. Saving throw proficiency calculations.
+6. Skill proficiency calculations.
+7. Expertise doubles proficiency.
+8. Half proficiency rounds down.
+9. Initiative and Passive Perception calculations.
+10. Manual overrides take precedence.
+11. Clearing overrides restores automatic calculations.
+12. Ability checks, saving throws, skills and Initiative roll correctly.
+13. Rolls appear in existing dice history.
+14. Unknown bonuses cannot be rolled.
+15. NPC proficiency can be entered manually.
+16. Character duplication preserves independent mechanical settings.
+17. Mechanical settings persist after restarting.
+18. Cancel discards unsaved edits.
+Stage 3A accepted. Legacy character-v1 revisions are preserved; character-v2 includes optional sheet settings. No new dependencies or database migration. Class/species proficiency assignment and situational modifiers/advantage/disadvantage are not automated. No new application code or RC3 changes in this acceptance checkpoint.
+
+## Approved Stage 3 sequence
+3A Interactive sheet (accepted); 3B equipment and inventory (next); 3C spellcasting; 3D feats/features/abilities; 3E portraits/tokens; 3F Foundry character/NPC integration. Stage 4 final acceptance and release. Preserve portable independent content snapshots, existing provenance, manual overrides and immutable revision history. Scope each implementation to its milestone.
