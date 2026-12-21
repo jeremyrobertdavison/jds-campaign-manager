@@ -10,6 +10,7 @@ import { createCampaign, changeCampaignStatus, listCampaigns } from '../../src/m
 import { listCharacters, saveCharacter } from '../../src/main/storage/characters'
 import { newCharacterDraft, characterInput } from '../../src/shared/character'
 import { emptyCharacterSheet, deriveCharacterSheet } from '../../src/shared/characterSheet'
+import { emptyInventory, newInventoryItem } from '../../src/shared/characterInventory'
 import { createBackup } from '../../src/main/backup/createBackup'
 import { inspectBackup, withInspectedBackup } from '../../src/main/backup/inspectBackup'
 import { previewCampaignImport, previewRestore, restoreBackup } from '../../src/main/backup/restoreBackup'
@@ -146,4 +147,24 @@ it('copies sheet settings through campaign archives without coupling the origina
   saveCharacter(b,copied.id,changed,identity(copy))
   assert.equal(listCharacters(b,c.id)[0].sheet!.skills.stealth.override,-2)
   assert.equal(listCharacters(b,copied.id)[0].sheet!.skills.stealth.override,0)
+}))
+
+it('round-trips inventory with prior revisions, coins and independent campaign copies',()=>fixture(async(a,ar,b,br,dir)=>{
+  const c=createCampaign(a,{name:'Inventory history',description:''}),old=saveCharacter(a,c.id,draft('Hero'))
+  const previous=a.prepare('SELECT envelope_json,revision_hash FROM revisions WHERE revision_id=?').get(old.revisionId)
+  const inventory=emptyInventory();inventory.coins.gp=125;inventory.size='Medium'
+  inventory.items=[{...newInventoryItem('weapon-1','weapon'),name:'Custom sword',weight:3,equipped:true}]
+  const updated=saveCharacter(a,c.id,{...characterInput(old),inventory},identity(old))
+  assert.deepEqual(a.prepare('SELECT envelope_json,revision_hash FROM revisions WHERE revision_id=?').get(old.revisionId),previous)
+  assert.throws(()=>saveCharacter(a,c.id,draft('Hero'),identity(updated)),/inventory cannot be silently removed/)
+  const backup=join(dir,'inventory.jdcbak');await createBackup(a,ar,backup,'0.6.0',prefs)
+  const p=await previewRestore(b,br,backup);await restoreBackup(b,br,backup,p.token,'0.6.0',prefs,false)
+  assert.deepEqual(listCharacters(b,c.id),[updated])
+  const path=join(dir,'inventory.jdccmp');await createBackup(a,ar,path,'0.6.0',prefs,c.id)
+  const result=await merge(b,br,path,'Copied inventory'),copied=result.library.find(x=>x.name==='Copied inventory')!
+  const copy=listCharacters(b,copied.id)[0];assert.deepEqual(copy.inventory,updated.inventory)
+  const changed=characterInput(copy);changed.inventory!.coins.gp=3
+  saveCharacter(b,copied.id,changed,identity(copy))
+  assert.equal(listCharacters(b,c.id)[0].inventory!.coins.gp,125)
+  assert.equal(listCharacters(b,copied.id)[0].inventory!.coins.gp,3)
 }))
