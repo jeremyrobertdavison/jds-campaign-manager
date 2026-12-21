@@ -1,3 +1,4 @@
+import type { CharacterInput, CharacterIdentity, CharacterAction } from '../shared/character'
 import type { ArtworkDraft, ArtworkRole } from '../shared/creatureArtwork'
 import type { PackageInput } from '../shared/packages'
 import type { RevisionRequest } from '../shared/revisions'
@@ -41,6 +42,10 @@ contextBridge.exposeInMainWorld('jdcm', {
   createBackup: (preferences: BackupPreferences) => ipcRenderer.invoke('jdcm:create-backup', preferences),
   getAppInfo: () => ipcRenderer.invoke('jdcm:get-app-info'),
   getStorageInfo: () => ipcRenderer.invoke('jdcm:get-storage-info'),
+  listCharacters: (campaignId:string) => ipcRenderer.invoke('jdcm:list-characters',campaignId),
+  saveCharacter: (campaignId:string,input:CharacterInput,existing?:CharacterIdentity) => ipcRenderer.invoke('jdcm:save-character',campaignId,input,existing),
+  duplicateCharacter: (campaignId:string,identity:CharacterIdentity) => ipcRenderer.invoke('jdcm:duplicate-character',campaignId,identity),
+  changeCharacterStatus: (campaignId:string,identity:CharacterIdentity,action:CharacterAction) => ipcRenderer.invoke('jdcm:change-character-status',campaignId,identity,action),
   listCampaigns: () => ipcRenderer.invoke('jdcm:list-campaigns'),
   changeCampaignStatus: (id: string, action: CampaignAction, expected: CampaignStatus) => ipcRenderer.invoke('jdcm:change-campaign-status', id, action, expected),
   purgeCampaign: (id: string, confirmation: string) => ipcRenderer.invoke('jdcm:purge-campaign', id, confirmation),
