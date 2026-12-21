@@ -10,7 +10,7 @@ import type { CampaignStatus } from '../../shared/campaign'
 export function characterBody(input: CharacterInput, lifecycle: CampaignStatus = 'active') {
   const { kind: _kind, name, notes, ...details } = input
   return { name, lifecycle, visibility: { mode: 'dm_only' }, source: { kind: 'homebrew', license: null },
-    tags: [], aliases: [], data: { format: 'character-v1', rules_profile: 'dnd-2024', description: notes, details },
+    tags: [], aliases: [], data: { format: input.sheet===undefined?'character-v1':'character-v2', rules_profile: 'dnd-2024', description: notes, details },
     links: [], assets: [] }
 }
 /** Validate the complete body, including empty dependency/asset lists, for every imported revision. */
@@ -88,6 +88,7 @@ function writeCharacter(db: DatabaseSync, campaignId: unknown, draft: CharacterI
     if (action && !old) throw new Error('Character is unavailable.')
     const input = action && old ? characterInput(old) : draft
     if (!input) throw new Error('Character details are unavailable.')
+    if (old?.sheet !== undefined && input.sheet === undefined) throw new Error('Character sheet settings cannot be silently removed.')
     const status = action && old ? nextCharacterStatus(old.status, action) : 'active'
     if (old && !action && canonical(characterInput(old)) === canonical(input)) { db.exec('COMMIT'); return old }
     const id = old?.id ?? randomUUID(), revisionId = randomUUID(), now = new Date().toISOString()
