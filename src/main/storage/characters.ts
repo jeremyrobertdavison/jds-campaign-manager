@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { canonical, hash, listCampaigns } from './campaigns'
 import { validateStatus, parseContentIdentity } from './content'
-import { validateCharacter, characterInput, duplicateCharacterDraft, type CharacterInput, type CharacterRecord } from '../../shared/character'
+import { validateCharacter, characterInput, duplicateCharacterDraft, isCharacterKind, type CharacterInput, type CharacterRecord } from '../../shared/character'
 import type { CampaignStatus } from '../../shared/campaign'
 
 /** Character records live in their owning campaign scope, never the reusable catalog. */
@@ -12,6 +12,33 @@ export function characterBody(input: CharacterInput, lifecycle: CampaignStatus =
   return { name, lifecycle, visibility: { mode: 'dm_only' }, source: { kind: 'homebrew', license: null },
     tags: [], aliases: [], data: { format: 'character-v1', rules_profile: 'dnd-2024', description: notes, details },
     links: [], assets: [] }
+}
+/** Validate the complete body, including empty dependency/asset lists, for every imported revision. */
+export function validateCharacterBody(kind: unknown, raw: unknown): CharacterInput & { status: CampaignStatus } {
+  if (!isCharacterKind(kind) || !raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Unsupported character revision.')
+  const c = raw as Record<string, unknown>
+  if (!c.data || typeof c.data !== 'object' || Array.isArray(c.data)) throw new Error('Unsupported character revision.')
+  const data = c.data as Record<string, unknown>
+  if (!data.details || typeof data.details !== 'object' || Array.isArray(data.details)) throw new Error('Unsupported character revision.')
+  const input = validateCharacter({ ...data.details, kind, name: c.name, notes: data.description })
+  const status = validateStatus(c.lifecycle)
+  if (canonical(c) !== canonical(characterBody(input, status))) throw new Error('Unsupported character revision.')
+  return { ...input, status }
+}
+
+/** Archive inventory includes characters in all campaign lifecycle states. */
+export function characterInventory(db: DatabaseSync): import('../../shared/backup').CharacterArchiveEntry[] {
+  const campaigns = new Map(listCampaigns(db).map(c => [c.scopeId, c]))
+  return db.prepare(`SELECT r.record_id AS id, r.scope_id AS scopeId, r.type_key AS kind, v.envelope_json AS envelope
+    FROM records r JOIN record_heads h ON h.record_id=r.record_id
+    JOIN revisions v ON v.record_id=r.record_id AND v.revision_id=h.revision_id
+    WHERE r.type_key IN ('character','npc') ORDER BY r.record_id`).all().map(row => {
+    const campaign = campaigns.get(String(row.scopeId))
+    if (!campaign) throw new Error('Character has no owning campaign.')
+    const input = validateCharacterBody(row.kind, JSON.parse(String(row.envelope)).content)
+    return { id: String(row.id), name: input.name, kind: input.kind, status: input.status,
+      campaignId: campaign.id, campaignName: campaign.name }
+  })
 }
 function requireCampaign(db: DatabaseSync, campaignId: unknown, editable = false) {
   if (typeof campaignId !== 'string') throw new Error('Invalid campaign identity.')
@@ -31,8 +58,7 @@ export function listCharacters(db: DatabaseSync, campaignId: unknown): Character
     JOIN revisions v ON v.revision_id=h.revision_id AND v.record_id=r.record_id
     WHERE r.scope_id=? AND r.type_key IN ('character','npc') ORDER BY r.record_id`).all(campaign.scopeId).map(row => {
     const envelope = JSON.parse(String(row.envelope)), c = envelope.content
-    const input = validateCharacter({ ...c.data.details, kind: row.kind, name: c.name, notes: c.data.description })
-    const status = validateStatus(c.lifecycle)
+    const { status, ...input } = validateCharacterBody(row.kind, c)
     if (envelope.schema_version !== 1 || envelope.type !== row.kind || envelope.scope_id !== campaign.scopeId ||
         envelope.record_id !== row.id || envelope.revision_id !== row.revisionId ||
         canonical(c) !== canonical(characterBody(input, status))) throw new Error('Unsupported character record.')
@@ -41,7 +67,7 @@ export function listCharacters(db: DatabaseSync, campaignId: unknown): Character
       updatedAt: String(row.updatedAt), hasRevisionConflict: Number(row.tips) > 1 }
   })
 }
-/** Internal service only until campaign export/restore supports scoped character records. */
+/** Internal service; expose through IPC only after portability and UI validation. */
 export function saveCharacter(db: DatabaseSync, campaignId: unknown, raw: unknown, existing?: unknown): CharacterRecord {
   const input = validateCharacter(raw)
   const expected = existing === undefined ? undefined : parseContentIdentity(existing)
