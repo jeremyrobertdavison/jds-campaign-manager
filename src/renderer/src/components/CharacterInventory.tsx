@@ -9,7 +9,6 @@ import { emptyInventory, inventoryKinds, inventorySizes, coinKinds, newInventory
 import { CharacterRollButton } from './DiceRoller'
 
 const labels:Record<InventoryKind,string>={weapon:'Weapon',armor:'Armor',gear:'Gear','magic-item':'Magic item'}
-const signed=(n:number)=>n>=0?'+'+n:String(n)
 const pounds=(n:number)=>Number(n.toFixed(3)).toLocaleString()+' lb.'
 const dragType='application/x-jdcm-inventory-entry'
 const entryKey=(e:WorkspaceEntry)=>e.source+':'+e.id
