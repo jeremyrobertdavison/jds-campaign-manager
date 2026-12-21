@@ -265,3 +265,17 @@ button.dice-link:focus-visible { outline:2px solid var(--accent); outline-offset
 .character-mechanic-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:.5rem; align-items:end; padding:.5rem 0; border-bottom:1px solid currentColor; }
 .character-mechanic-row input,.character-mechanic-row select { width:100%; min-width:0; box-sizing:border-box; }
 @media(max-width:650px) { .character-sheet-summary { grid-template-columns:1fr; } .character-sheet-table { font-size:.8rem; } }
+
+/* Stage 3B inventory */
+.inventory-currency { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.5rem; }
+.inventory-currency > div { display:grid; gap:.3rem; border:1px solid currentColor; border-radius:.35rem; padding:.5rem; overflow-wrap:anywhere; }
+.inventory-currency input { width:100%; min-width:0; box-sizing:border-box; }
+.inventory-library,.inventory-drop,.inventory-item-editor,.inventory-view-item { border:1px solid currentColor; border-radius:.4rem; padding:.7rem; display:grid; gap:.6rem; min-width:0; }
+.inventory-library-list { max-height:14rem; overflow:auto; }
+.inventory-library-entry { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.5rem; align-items:center; padding:.4rem 0; border-bottom:1px solid currentColor; overflow-wrap:anywhere; }
+.inventory-library-entry[draggable=true] { cursor:grab; }
+.inventory-drop { border-style:dashed; }
+.inventory-drop-active { outline:3px solid #b99a5d; outline-offset:2px; }
+.inventory-item-editor input[type=checkbox] { width:auto; justify-self:start; }
+.inventory-view-item summary { cursor:pointer; font-weight:600; overflow-wrap:anywhere; }
+@media(max-width:650px){.inventory-currency{grid-template-columns:repeat(2,minmax(0,1fr));}}
