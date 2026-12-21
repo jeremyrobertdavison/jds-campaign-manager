@@ -87,9 +87,11 @@ it('rolls back a failed revision transaction', () => fixture(db => {
   assert.deepEqual(listCharacters(db, campaign.id), [original])
   assert.equal(db.prepare('SELECT count(*) AS n FROM revisions WHERE record_id=?').get(original.id)?.n, 1)
 }))
-it('retains the existing campaign export safety guard until portability is implemented', () => fixture(db => {
+it('permits supported character records but retains the campaign export safety guard for unknown children', () => fixture(db => {
   const campaign = createCampaign(db, { name: 'A', description: '' })
   assert.equal(requireStandaloneCampaign(db, campaign.id).id, campaign.id)
   saveCharacter(db, campaign.id, draft())
+  assert.equal(requireStandaloneCampaign(db, campaign.id).id, campaign.id)
+  db.prepare('INSERT INTO records VALUES (?,?,?,?)').run('00000000-0000-4000-8000-000000000099','encounter',campaign.scopeId,new Date().toISOString())
   assert.throws(() => requireStandaloneCampaign(db, campaign.id), /not yet supported/)
 }))
