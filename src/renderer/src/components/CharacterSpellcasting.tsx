@@ -119,7 +119,7 @@ function CastControls({spell,state,blocked,onChange}:{spell:AssignedSpell;state:
     {error&&<p role="alert" className="notice">{error}</p>}
   </div>
 }
-export default function SpellcastingView({record,blocked,onChange}:{record:CharacterInput;blocked:boolean;onChange?:(s:SpellcastingState)=>void}):React.JSX.Element{
+export default function SpellcastingView({record,blocked,onChange,onRest}:{record:CharacterInput;blocked:boolean;onChange?:(s:SpellcastingState)=>void;onRest?:(rest:'short'|'long')=>void}):React.JSX.Element{
   const state=record.spellcasting??emptySpellcasting(),[confirmRest,setConfirmRest]=useState<'short'|'long'|null>(null)
   const concentration=state.spells.find(s=>s.id===state.concentration?.spellId)
   return <section className="character-sheet"><h3>Spellcasting</h3>
@@ -133,7 +133,7 @@ export default function SpellcastingView({record,blocked,onChange}:{record:Chara
       <button type="button" className="outline" disabled={blocked} onClick={()=>setConfirmRest('short')}>Short rest</button>
       <button type="button" className="outline" disabled={blocked} onClick={()=>setConfirmRest('long')}>Long rest</button>
     </div>}
-    {confirmRest&&onChange&&<div className="notice"><p>Restore {confirmRest==='long'?'normal slots, Pact Magic and eligible short/long-rest uses':'Pact Magic and eligible short-rest uses'}? This does not alter HP or automatically end concentration.</p><div className="controls wrap-controls"><button type="button" className="outline" onClick={()=>setConfirmRest(null)}>Cancel</button><button type="button" className="primary" disabled={blocked} onClick={()=>{onChange(restoreSpellResources(state,confirmRest));setConfirmRest(null)}}>Confirm {confirmRest} rest</button></div></div>}
+    {confirmRest&&onChange&&<div className="notice"><p>Restore {confirmRest==='long'?'normal slots, Pact Magic and eligible short/long-rest uses':'Pact Magic and eligible short-rest uses'}? Also recover configured feature resources. This does not alter HP or automatically end concentration.</p><div className="controls wrap-controls"><button type="button" className="outline" onClick={()=>setConfirmRest(null)}>Cancel</button><button type="button" className="primary" disabled={blocked} onClick={()=>{if(onRest)onRest(confirmRest);else onChange(restoreSpellResources(state,confirmRest));setConfirmRest(null)}}>Confirm {confirmRest} rest</button></div></div>}
     {state.profiles.map(p=><div key={p.id} className="character-mechanics-editor"><h4>{p.name} spells</h4>
       {state.spells.filter(s=>s.profileId===p.id).sort((a,b)=>(a.level??10)-(b.level??10)||a.name.localeCompare(b.name)).map(s=><details key={s.id} className="inventory-view-item"><summary>{s.name} · {levelLabel(s.level)} · {statusLabels[s.status]}{s.concentration?' · Concentration':''}{s.ritual?' · Ritual':''}</summary>
         <p className="muted">{s.source.label}{s.limited?' · Free uses: '+(s.limited.max-s.limited.used)+' / '+s.limited.max:''}{s.atWill?' · At will':''}</p>
