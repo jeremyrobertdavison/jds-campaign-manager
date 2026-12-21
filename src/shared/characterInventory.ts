@@ -90,6 +90,7 @@ export function validateInventory(v:unknown):CharacterInventory{
   const i=exact(v,['items','coins','size','capacityOverride','armorMode'])
   if(!Array.isArray(i.items)||i.items.length>500)throw new Error('Inventory supports up to 500 item stacks.')
   const items=i.items.map(validateInventoryItem)
+  if(JSON.stringify(items).length>2000000)throw new Error('Inventory snapshot exceeds the supported size.')
   if(new Set(items.map(x=>x.id)).size!==items.length)throw new Error('Duplicate inventory identity.')
   const grants=items.map(x=>x.grantId).filter(x=>x!==null)
   if(new Set(grants).size!==grants.length)throw new Error('Duplicate inventory grant.')
