@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { CampaignStatus } from './campaign'
+import { validateSpellcasting, type SpellcastingState } from './characterSpellcasting'
 import { validateInventory, type CharacterInventory } from './characterInventory'
 import { validateCharacterSheet, type CharacterSheetSettings } from './characterSheet'
 
@@ -26,6 +27,7 @@ export interface CharacterInput {
   notes: string
   sheet?: CharacterSheetSettings
   inventory?: CharacterInventory
+  spellcasting?: SpellcastingState
 }
 export interface CharacterIdentity { id: string; revisionId: string }
 export interface CharacterRecord extends CharacterInput, CharacterIdentity {
@@ -63,8 +65,9 @@ function optionalInteger(value: unknown, label: string, min: number, max: number
 export function validateCharacter(raw: unknown): CharacterInput {
   const hasSheet = !!raw && typeof raw === 'object' && Object.prototype.hasOwnProperty.call(raw,'sheet')
   const hasInventory = !!raw && typeof raw === 'object' && Object.prototype.hasOwnProperty.call(raw,'inventory')
+  const hasSpellcasting = !!raw && typeof raw === 'object' && Object.prototype.hasOwnProperty.call(raw,'spellcasting')
   const v = object(raw, ['kind', 'name', 'playerName', 'species', 'className', 'level', 'abilityScores',
-    'maxHP', 'currentHP', 'temporaryHP', 'armorClass', 'speed', 'notes', ...(hasSheet?['sheet']:[]), ...(hasInventory?['inventory']:[])])
+    'maxHP', 'currentHP', 'temporaryHP', 'armorClass', 'speed', 'notes', ...(hasSheet?['sheet']:[]), ...(hasInventory?['inventory']:[]), ...(hasSpellcasting?['spellcasting']:[])])
   if (!isCharacterKind(v.kind)) throw new Error('Invalid character category.')
   const scores = object(v.abilityScores, characterAbilities)
   const abilityScores = Object.fromEntries(characterAbilities.map(key =>
@@ -83,7 +86,7 @@ export function validateCharacter(raw: unknown): CharacterInput {
     level: optionalInteger(v.level, 'level', 1, 20),
     abilityScores, maxHP, currentHP, temporaryHP: optionalInteger(v.temporaryHP, 'temporary HP', 0, 100000),
     armorClass: optionalInteger(v.armorClass, 'armor class', 0, 99),
-    speed: shortText(v.speed, 'speed', 200), notes: v.notes, ...(hasSheet?{sheet:validateCharacterSheet(v.sheet)}:{}), ...(hasInventory?{inventory:validateInventory(v.inventory)}:{})
+    speed: shortText(v.speed, 'speed', 200), notes: v.notes, ...(hasSheet?{sheet:validateCharacterSheet(v.sheet)}:{}), ...(hasInventory?{inventory:validateInventory(v.inventory)}:{}), ...(hasSpellcasting?{spellcasting:validateSpellcasting(v.spellcasting)}:{})
   }
 }
 export function newCharacterDraft(kind: CharacterKind): CharacterInput {
@@ -96,9 +99,9 @@ export function newCharacterDraft(kind: CharacterKind): CharacterInput {
 /** Never spread a stored record into a save request: identity and scope are server-owned. */
 export function characterInput(record: CharacterInput): CharacterInput {
   const { kind, name, playerName, species, className, level, abilityScores, maxHP, currentHP,
-    temporaryHP, armorClass, speed, notes, sheet, inventory } = record
+    temporaryHP, armorClass, speed, notes, sheet, inventory, spellcasting } = record
   return validateCharacter({ kind, name, playerName, species, className, level, abilityScores, maxHP,
-    currentHP, temporaryHP, armorClass, speed, notes, ...(sheet===undefined?{}:{sheet}), ...(inventory===undefined?{}:{inventory}) })
+    currentHP, temporaryHP, armorClass, speed, notes, ...(sheet===undefined?{}:{sheet}), ...(inventory===undefined?{}:{inventory}), ...(spellcasting===undefined?{}:{spellcasting}) })
 }
 export function duplicateCharacterDraft(record: CharacterInput): CharacterInput {
   const input = characterInput(record)
