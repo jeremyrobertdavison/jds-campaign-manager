@@ -15,11 +15,13 @@ export default function CampaignImportDialog({preview,busy,error,onCancel,onImpo
     <div className="campaign-cover campaign-cover-wide campaign-cover-placeholder">{preview.bannerDataUrl ? <img src={preview.bannerDataUrl} alt="Campaign banner" /> : <span className="muted">No campaign banner</span>}</div>
     <h3>{c.name}</h3><p className="campaign-description"><DiceText text={c.description || 'No description yet.'}/></p>
     <p>D&D 2024 · {c.status==='deleted'?'In Trash':c.status} · {preview.inspection.revisionCount} revisions · {preview.inspection.blobCount} artwork blobs</p>
+    <h4>Campaign characters and NPCs ({preview.characters.length})</h4>
+    {preview.characters.length ? <ul>{preview.characters.map(c=><li key={c.id}>{c.name} · {c.kind==='character'?'PC':'NPC'} · {mode==='copy'?'Independent copy':c.disposition}{mode==='merge'&&c.hasConflict?' · divergent history preserved':''}</li>)}</ul> : <p className="muted">No character records in this archive.</p>}
     <fieldset disabled={busy}><legend>Import options</legend>
       <label><input type="radio" name="campaign-import-mode" checked={mode==='merge'} onChange={()=>setMode('merge')} /> Import or merge campaign</label>
       <p className="muted">Preserve identity and revision history. Result: {plan.disposition}{plan.hasConflict?' — divergent history preserved':''}.</p>
       <label><input type="radio" name="campaign-import-mode" checked={mode==='copy'} onChange={()=>setMode('copy')} /> Import as a new campaign</label>
-      <p className="muted">Start an independent active campaign from the exported current version and banner. The original history stays in the archive.</p>
+      <p className="muted">Start an independent active campaign from the exported current version, banner and current character records. All copied records get new identities. The original history stays in the archive.</p>
       {mode==='copy' && <label>New campaign name<input value={name} maxLength={120} onChange={e=>setName(e.target.value)} /></label>}
     </fieldset>
     <label><input type="checkbox" checked disabled /> Create a safety backup before importing (required)</label>
