@@ -55,11 +55,12 @@ export default function BackupPage({ management, managementError, onManagement, 
         <h3>Campaign inventory</h3>
         {inspection.campaigns.length ? <ul>{inspection.campaigns.map(c => <li key={c.id}>{c.name} — {c.status === 'deleted' ? 'Trash' : c.status === 'archived' ? 'Archived' : 'Active'}</li>)}</ul> : <p>No campaigns in this backup.</p>}
         <h3>Reusable content inventory</h3>{inspection.content.length ? <ul>{inspection.content.map(c=><li key={c.id}>{c.name} — {c.kind}</li>)}</ul> : <p>No reusable content in this backup.</p>}
+        <h3>Character and NPC inventory</h3>{inspection.characters.length ? <ul>{inspection.characters.map(c=><li key={c.id}>{c.name} — {c.kind==='character'?'PC':'NPC'} · {c.campaignName} · {c.status}</li>)}</ul> : <p>No character or NPC records in this backup.</p>}
         <p className="muted">Checksums detect corruption, not authenticity. Only inspect backups from trusted sources. No data has been restored.</p>
       </div>}
     </section>
     <section className="panel" id="restore-backup-panel">
-      <h2>Restore a backup</h2><p>Merge campaigns, reusable content and artwork from a trusted .jdcbak backup. Unrelated local records are preserved.</p>
+      <h2>Restore a backup</h2><p>Merge campaigns, characters, NPCs, reusable content and artwork from a trusted .jdcbak backup. Unrelated local records are preserved.</p>
       <button className="primary" disabled={disabled} onClick={() => { setRestorePrefs(false); onChooseRestore() }}>Choose Backup to Restore</button>
       {restoreBusy && <p role="status">Validating backup or restoring data. Please keep JDCM open.</p>}
       {restoreError && !restorePreview && <p role="alert" className="notice" style={{overflowWrap:'anywhere'}}>{restoreError}</p>}
@@ -69,14 +70,15 @@ export default function BackupPage({ management, managementError, onManagement, 
         <h3>Campaign restoration details</h3>
         {restorePreview.campaigns.length ? <ul>{restorePreview.campaigns.map(c=><li key={c.id}>{c.name} — {labels[c.disposition]}{c.hasConflict ? ' · divergent history preserved' : ''}</li>)}</ul> : <p>No campaigns to import.</p>}
         <h3>Reusable content restoration details</h3>{restorePreview.content.length ? <ul>{restorePreview.content.map(c=><li key={c.id}>{c.name} — {labels[c.disposition]}{c.hasConflict ? ' · divergent history preserved' : ''}</li>)}</ul> : <p>No reusable content to import.</p>}
-        <p className="muted">Conflicting branches are preserved without replacing the local active revision. Resolve conflicts using Revision History in the campaign library or Content Manager.</p>
+        <h3>Character and NPC restoration details</h3>{restorePreview.characters.length ? <ul>{restorePreview.characters.map(c=><li key={c.id}>{c.name} · {c.campaignName} — {labels[c.disposition]}{c.hasConflict ? ' · divergent history preserved' : ''}</li>)}</ul> : <p>No character or NPC records to import.</p>}
+        <p className="muted">Conflicting branches are preserved without replacing the local active revision. Campaign and reusable content conflicts can be resolved in their Revision History. Character conflict resolution is not yet available.</p>
         <p><label><input type="checkbox" checked={restorePrefs} disabled={disabled} onChange={e=>setRestorePrefs(e.target.checked)} /> Restore application theme, active campaign and saved quick references (when included)</label></p>
         <p><label><input type="checkbox" checked disabled readOnly /> Create a safety backup before restoring (required)</label></p>
         {restoreError&&<p className="notice" role="alert">{restoreError} Close and choose the backup again before retrying.</p>}
         {restoreBusy&&<p role="status">Restoring data. Please keep JDCM open.</p>}
         <div className="controls wrap-controls editor-actions"><button className="outline" disabled={restoreBusy} onClick={onCancelRestore}>{restoreError?'Close':'Cancel'}</button><button className="primary" disabled={disabled||!!restoreError} onClick={()=>onRestore(restorePrefs)}>{restoreBusy?'Restoring…':'Restore Backup'}</button></div>
       </div></ActionModal>}
-      {restoreResult && <div role="status"><h3>Restoration complete</h3><ul>{(['import','update','unchanged','keep-local','conflict'] as const).map(d=><li key={d}>{labels[d]}: {restoreResult.campaigns.filter(c=>c.disposition===d).length}</li>)}</ul><h4>Reusable content</h4><ul>{(['import','update','unchanged','keep-local','conflict'] as const).map(d=><li key={d}>{labels[d]}: {restoreResult.content.filter(c=>c.disposition===d).length}</li>)}</ul><p>Safety backup saved to:</p><p style={{overflowWrap:'anywhere'}}>{restoreResult.safetyBackup.path}</p>{[...restoreResult.campaigns,...restoreResult.content].some(c=>c.hasConflict) && <p className="notice">Divergent revision histories were preserved. See the campaign library or Content Manager for conflict flags.</p>}</div>}
+      {restoreResult && <div role="status"><h3>Restoration complete</h3><ul>{(['import','update','unchanged','keep-local','conflict'] as const).map(d=><li key={d}>{labels[d]}: {restoreResult.campaigns.filter(c=>c.disposition===d).length}</li>)}</ul><h4>Reusable content</h4><ul>{(['import','update','unchanged','keep-local','conflict'] as const).map(d=><li key={d}>{labels[d]}: {restoreResult.content.filter(c=>c.disposition===d).length}</li>)}</ul><h4>Characters and NPCs</h4><ul>{(['import','update','unchanged','keep-local','conflict'] as const).map(d=><li key={d}>{labels[d]}: {restoreResult.characters.filter(c=>c.disposition===d).length}</li>)}</ul><p>Safety backup saved to:</p><p style={{overflowWrap:'anywhere'}}>{restoreResult.safetyBackup.path}</p>{[...restoreResult.campaigns,...restoreResult.content,...restoreResult.characters].some(c=>c.hasConflict) && <p className="notice">Divergent revision histories were preserved. Character conflicts remain preserved until a resolution interface is available.</p>}</div>}
     </section>
   </>
 }
