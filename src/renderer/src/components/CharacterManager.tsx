@@ -6,6 +6,8 @@ import { characterAbilities, characterInput, characterModifier, filterCharacters
 import ActionModal from './ActionModal'
 import CharacterSheet, { CharacterSheetEditor } from './CharacterSheet'
 import InventoryView, { CharacterInventoryEditor } from './CharacterInventory'
+import SpellcastingView, { SpellcastingEditor } from './CharacterSpellcasting'
+import type { SpellcastingState } from '../../../shared/characterSpellcasting'
 import { equipmentArmorClass } from '../../../shared/characterInventory'
 
 const tabs: { value: CampaignStatus; label: string }[] = [
@@ -80,6 +82,7 @@ function CharacterEditor({campaignId,kind,record,blocked,onCancel,onSaved}: {
       </fieldset>
       <CharacterSheetEditor draft={draft} blocked={busy||blocked} onChange={sheet=>field('sheet',sheet)}/>
       <CharacterInventoryEditor draft={draft} blocked={busy||blocked} onChange={inventory=>field('inventory',inventory)}/>
+      <SpellcastingEditor draft={draft} blocked={busy||blocked} onChange={spellcasting=>field('spellcasting',spellcasting)}/>
       <p className="muted">Blank numbers remain unknown; no class, species, armor or hit point rules are applied automatically. All changes are local until saved.</p>
       {error&&<p className="notice" role="alert">{error}</p>}
       <div className="controls editor-actions"><button type="button" className="outline" disabled={busy} onClick={onCancel}>Cancel</button>
@@ -118,6 +121,8 @@ export default function CharacterManager({campaign,kind,blocked}: {campaign:Camp
   const [error,setError]=useState(''),[reload,setReload]=useState(0)
   const [status,setStatus]=useState<CampaignStatus>('active'),[search,setSearch]=useState(''),[sort,setSort]=useState<CharacterSort>('name')
   const [dialog,setDialog]=useState<Dialog|null>(null),[notice,setNotice]=useState('')
+  const [castingBusy,setCastingBusy]=useState(false),[castingError,setCastingError]=useState('')
+  const castingLock=useRef(false)
   const title=labelFor(kind)
   useEffect(()=>{
     let active=true
@@ -127,6 +132,17 @@ export default function CharacterManager({campaign,kind,blocked}: {campaign:Camp
   },[campaign.id,reload])
   const visible=filterCharacters(records??[],campaign.id,kind,status,search,sort)
   const canWrite=!blocked&&campaign.status==='active'&&records!==null&&!error
+  async function saveCasting(record:CharacterRecord,spellcasting:SpellcastingState):Promise<void>{
+    if(castingLock.current||!canWrite||record.status!=='active'||record.hasRevisionConflict)return
+    castingLock.current=true;setCastingBusy(true);setCastingError('')
+    try{
+      const updated=await window.jdcm.saveCharacter(campaign.id,validateCharacter({...characterInput(record),spellcasting}),identity(record))
+      setRecords(old=>[...(old??[]).filter(r=>r.id!==updated.id),updated])
+      setDialog(old=>old?.type==='view'&&old.record.id===updated.id?{type:'view',record:updated}:old)
+      setNotice(updated.name+' spellcasting resources saved.')
+    }catch(e){setCastingError(String(e))}
+    finally{castingLock.current=false;setCastingBusy(false)}
+  }
   function create():void {setDialog({type:'edit'});setNotice('')}
   function saved(record:CharacterRecord):void{
     setRecords(old=>[...(old??[]).filter(r=>r.id!==record.id),record])
@@ -158,7 +174,7 @@ export default function CharacterManager({campaign,kind,blocked}: {campaign:Camp
         <p className="character-note-preview">{r.notes||'No notes yet.'}</p>
         <p className="muted campaign-date">Modified {new Date(r.updatedAt).toLocaleString()}</p>
         <div className="controls wrap-controls card-actions">
-          <button className="primary" onClick={()=>setDialog({type:'view',record:r})}>View</button>
+          <button className="primary" onClick={()=>{setCastingError('');setDialog({type:'view',record:r})}}>View</button>
           {r.status==='active'?<>
             <button className="outline" disabled={!canWrite||r.hasRevisionConflict} onClick={()=>setDialog({type:'edit',record:r})}>Edit</button>
             <button className="outline" disabled={!canWrite||r.hasRevisionConflict} onClick={()=>setDialog({type:'action',record:r,action:'duplicate'})}>Duplicate</button>
@@ -170,11 +186,11 @@ export default function CharacterManager({campaign,kind,blocked}: {campaign:Camp
     </>}
     {dialog?.type==='edit'&&<CharacterEditor campaignId={campaign.id} kind={kind} record={dialog.record} blocked={blocked} onCancel={()=>setDialog(null)} onSaved={saved}/>}
     {dialog?.type==='action'&&<CharacterActionDialog campaignId={campaign.id} record={dialog.record} action={dialog.action} blocked={blocked} onCancel={()=>setDialog(null)} onSaved={saved}/>}
-    {dialog?.type==='view'&&<ActionModal titleId="character-detail-title" wide onCancel={()=>setDialog(null)} initialFocus="#character-detail-title">
+    {dialog?.type==='view'&&<ActionModal titleId="character-detail-title" wide busy={castingBusy} canCancel={()=>!castingLock.current} onCancel={()=>{if(!castingLock.current)setDialog(null)}} initialFocus="#character-detail-title">
       <div className="campaign-form"><div><p className="eyebrow">{title.toUpperCase()} · {dialog.record.status.toUpperCase()}</p><h2 tabIndex={-1} id="character-detail-title">{dialog.record.name}</h2>
         <p>{subtitle(dialog.record)}{dialog.record.playerName?' · Player: '+dialog.record.playerName:''}</p></div>
-        <StatBlock record={dialog.record}/><CharacterSheet record={dialog.record}/><InventoryView record={dialog.record}/><h3>Notes</h3><p className="character-notes">{dialog.record.notes||'No notes yet.'}</p>
-        <div className="controls editor-actions"><button className="outline" onClick={()=>setDialog(null)}>Close</button></div></div>
+        <StatBlock record={dialog.record}/><CharacterSheet record={dialog.record}/><InventoryView record={dialog.record}/><SpellcastingView record={dialog.record} blocked={blocked||castingBusy} onChange={canWrite&&dialog.record.status==='active'&&!dialog.record.hasRevisionConflict?s=>{void saveCasting(dialog.record,s)}:undefined}/>{castingError&&<p role="alert" className="notice">{castingError}</p>}{castingBusy&&<p role="status">Saving casting resources…</p>}<h3>Notes</h3><p className="character-notes">{dialog.record.notes||'No notes yet.'}</p>
+        <div className="controls editor-actions">{dialog.record.status==='active'&&!dialog.record.hasRevisionConflict&&<button className="outline" disabled={!canWrite||castingBusy} onClick={()=>setDialog({type:'edit',record:dialog.record})}>Edit character</button>}<button className="outline" disabled={castingBusy} onClick={()=>setDialog(null)}>Close</button></div></div>
     </ActionModal>}
   </>
 }
