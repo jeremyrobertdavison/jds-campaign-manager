@@ -1,4 +1,6 @@
 import { listContent } from '../storage/content'
+import { characterInventory } from '../storage/characters'
+import { isCharacterKind } from '../../shared/character'
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createHash } from 'node:crypto'
 import { mkdtemp, open, rm } from 'node:fs/promises'
@@ -100,8 +102,9 @@ export async function withInspectedBackup<T>(root: string, path: string, action:
         if (manifest.formatKind !== 'jdcbak' && preferences.quickReference !== undefined) throw new Error('Portable content cannot contain quick reference preferences.')
         if (preferences.activeCampaignId && !campaigns.some(c => c.id === preferences.activeCampaignId && c.status === 'active')) throw new Error('Invalid active campaign preference in backup.')
         if (kind === 'jdccmp') {
-          if (records.length !== 1 || campaigns.length !== 1 || preferences.activeCampaignId !== null) throw new Error('Campaign archive must contain exactly one campaign and no unrelated content.')
-          requireStandaloneCampaign(copy,campaigns[0].id)
+          if (campaigns.length !== 1 || preferences.activeCampaignId !== null) throw new Error('Campaign archive must contain exactly one campaign and no unrelated content.')
+          const campaign = requireStandaloneCampaign(copy,campaigns[0].id)
+          if (records.some(r => r.id !== campaign.id && (!isCharacterKind(r.type) || r.scopeId !== campaign.scopeId))) throw new Error('Campaign archive must contain exactly one campaign and no unrelated content.')
           if (copy.prepare('SELECT 1 FROM assets a WHERE a.derived_from_asset_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM revision_assets ra WHERE ra.asset_id=a.asset_id)').get() || copy.prepare('SELECT 1 FROM asset_blobs b WHERE NOT EXISTS (SELECT 1 FROM assets a WHERE a.blob_sha256=b.sha256)').get()) throw new Error('Campaign archive contains unrelated or unsupported artwork.')
         }
         const packageMetadata = kind==='jdcpak' ? validateMetadata(manifest.package) : undefined
@@ -114,7 +117,7 @@ export async function withInspectedBackup<T>(root: string, path: string, action:
         }
         const revisionCount = Number(copy.prepare('SELECT count(*) AS n FROM revisions').get()?.n)
         equal(manifest.counts, { campaigns: campaigns.length, records: records.length, revisions: revisionCount, blobs: assets.length }, 'counts')
-        const inspection = { path, archiveId: manifest.archiveId, createdAt: manifest.createdAt, appVersion: source.appVersion, installationId: source.installationId, schemaVersion: Number(archiveSchema), byteCount: reader.byteCount, recordCount: records.length, revisionCount, blobCount: assets.length, preferences, campaigns, content: listContent(copy).map(({id,name,kind})=>({id,name,kind})), ...(packageMetadata ? {packageMetadata} : {}) }
+        const inspection = { path, archiveId: manifest.archiveId, createdAt: manifest.createdAt, appVersion: source.appVersion, installationId: source.installationId, schemaVersion: Number(archiveSchema), byteCount: reader.byteCount, recordCount: records.length, revisionCount, blobCount: assets.length, preferences, campaigns, characters: characterInventory(copy), content: listContent(copy).map(({id,name,kind})=>({id,name,kind})), ...(packageMetadata ? {packageMetadata} : {}) }
         if (archiveSchema===3) {
           // Upgrade only the verified temporary snapshot; original archive remains untouched.
           const upgraded=new DatabaseSync(snapshot,{allowExtension:false})
