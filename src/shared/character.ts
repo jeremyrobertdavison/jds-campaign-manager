@@ -102,3 +102,24 @@ export function characterModifier(score: number | null): number | null {
   const value = optionalInteger(score, 'ability score', 1, 30)
   return value === null ? null : Math.floor((value - 10) / 2)
 }
+
+
+export type CharacterAction = 'archive' | 'delete' | 'restore'
+export type CharacterSort = 'name' | 'modified' | 'created'
+
+export function nextCharacterStatus(status: CampaignStatus, action: unknown): CampaignStatus {
+  if (action === 'archive' && status === 'active') return 'archived'
+  if (action === 'delete' && (status === 'active' || status === 'archived')) return 'deleted'
+  if (action === 'restore' && (status === 'archived' || status === 'deleted')) return 'active'
+  throw new Error('Invalid character status transition.')
+}
+
+/** A pure roster query: no cross-campaign, cross-category or lifecycle leakage. */
+export function filterCharacters(records: readonly CharacterRecord[], campaignId: string, kind: CharacterKind,
+  status: CampaignStatus, search: string, sort: CharacterSort): CharacterRecord[] {
+  const query = search.trim().toLocaleLowerCase()
+  return records.filter(r => r.campaignId === campaignId && r.kind === kind && r.status === status &&
+    (!query || [r.name, r.playerName, r.species, r.className, r.notes].some(v => v.toLocaleLowerCase().includes(query))))
+    .sort((a,b) => (sort === 'name' ? a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) :
+      sort === 'modified' ? b.updatedAt.localeCompare(a.updatedAt) : b.createdAt.localeCompare(a.createdAt)) || a.id.localeCompare(b.id))
+}
