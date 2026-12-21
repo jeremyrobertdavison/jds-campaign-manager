@@ -17,6 +17,15 @@ export interface BackupResult {
   sha256: string
 }
 
+export interface CharacterArchiveEntry {
+  id: string
+  name: string
+  kind: import('./character').CharacterKind
+  status: import('./campaign').CampaignStatus
+  campaignId: string
+  campaignName: string
+}
+
 export interface BackupInspection {
   packageMetadata?: import('./packages').PackageMetadata
   path: string
@@ -30,6 +39,7 @@ export interface BackupInspection {
   revisionCount: number
   blobCount: number
   preferences: BackupPreferences
+  characters: CharacterArchiveEntry[]
   content: { id: string; name: string; kind: import('./content').ContentKind }[]
   campaigns: { id: string; name: string; status: 'active' | 'archived' | 'deleted' }[]
 }
@@ -38,12 +48,14 @@ export type RestoreDisposition = 'import' | 'update' | 'unchanged' | 'keep-local
 export interface RestorePreview {
   inspection: BackupInspection
   token: string
+  characters: (CharacterArchiveEntry & { disposition: RestoreDisposition; hasConflict: boolean })[]
   campaigns: { id: string; name: string; disposition: RestoreDisposition; hasConflict: boolean }[]
   content: { id: string; name: string; disposition: RestoreDisposition; hasConflict: boolean }[]
 }
 export interface RestoreResult {
   campaigns: RestorePreview['campaigns']
   content: RestorePreview['content']
+  characters: RestorePreview['characters']
   safetyBackup: BackupResult
   preferences: BackupPreferences | null
   library: import('./campaign').CampaignSummary[]
