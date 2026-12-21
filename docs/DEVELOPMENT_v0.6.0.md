@@ -56,8 +56,8 @@ Owner requested guided character creation, guided level advancement, and a subse
 | --- | --- | --- |
 | 3A | Interactive sheet and derived statistics | Accepted |
 | 3B | Equipment and inventory | Accepted |
-| 3C | Spellcasting | Next |
-| 3D | Feats, features and abilities | Planned |
+| 3C | Spellcasting | Accepted |
+| 3D | Feats, features and abilities | Next |
 | 3E | Portraits and tokens | Planned |
 | 3F | Guided Character Creator, SRD only | Planned |
 | 3G | Guided Level Up Wizard, SRD only | Planned |
@@ -114,3 +114,35 @@ Implementation commit a6a460bcddc7be0802dae5978353954e384d1cf9; corrected unused
 18. Inventory persists after restart.
 19. Cancel discards unsaved inventory edits.
 Stage 3B accepted. Inventory snapshots retain source and grant identities; character-v3 supports inventory while preserving earlier revisions. Weapon mastery, alternate damage modes, special item powers and special unarmored defense remain manual; attunement limit is advisory. No new dependencies or database schema migration. Next Stage 3C: portable spell snapshots, spellcasting profiles, spell attack/DC calculation, resource tracking and explicit casting actions. Automatic class-specific eligibility, spell progression and multiclass slot grants belong to the later rules-engine/wizard milestones; no claim of full spell automation. No application code changes in this acceptance checkpoint.
+
+## Stage 3C — Spellcasting acceptance (2026-12-21)
+Implementation commit b1a994bd3ecf1f4a45f85c597ff2186311ba1eaf; CI 50882949014 succeeded. Owner reported 28/28 manual checks passed:
+1. Existing character data retained.
+2. Create casting profile and select casting ability.
+3. Spell attack and save DC calculations.
+4. Independent second casting profile.
+5. Manual casting overrides.
+6. SRD spell library search and filtering.
+7. Drag SRD spell into assigned list.
+8. Add button spell assignment.
+9. Homebrew transfer and custom creation.
+10. Independent spell editing without source changes.
+11. Configure normal and Pact Magic slots.
+12. Save and open sheet.
+13. Cantrip casting without slot expenditure.
+14. Prepared spell slot expenditure.
+15. Higher-level slot selection for upcasting.
+16. Pact Magic casting.
+17. Ritual casting without slot expenditure.
+18. At-will and limited-use casting.
+19. Unprepared and exhausted resource restrictions.
+20. Concentration tracking.
+21. Explicit confirmation before replacing concentration.
+22. End concentration manually.
+23. Configured attack, damage and healing rolls.
+24. Short-rest Pact Magic and eligible limited-use recovery.
+25. Long-rest normal slot recovery.
+26. Independent resources after duplication.
+27. Restart persistence.
+28. Cancel discards unsaved configuration.
+Stage 3C accepted. Optional character-v4 spellcasting preserves previous revision formats. Multiple profiles, shared normal slots, separate Pact Magic, source/grant snapshots and immutable saved resource changes are implemented. Automatic class eligibility, preparation limits, multiclass progression and slot grants remain wizard milestones. Upcasting selects resources but does not scale effects automatically; component costs, targets, situational effects and save resolution are manual. Rests restore spellcasting resources only. Next Stage 3D: reusable structured feats/features/abilities, source and grant provenance, explicit activation and resource tracking, compatible mechanical rolls and portable independent snapshots. Review existing Creature Creator mechanics for reuse; no automatic class/species/background grants until guided creation. No application code changes in this acceptance checkpoint.
