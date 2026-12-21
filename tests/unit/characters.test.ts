@@ -7,9 +7,9 @@ import type { DatabaseSync } from 'node:sqlite'
 import { it } from 'vitest'
 import { openStorage } from '../../src/main/storage/database'
 import { createCampaign, hash, listCampaigns } from '../../src/main/storage/campaigns'
-import { listCharacters, saveCharacter, duplicateCharacter } from '../../src/main/storage/characters'
+import { listCharacters, saveCharacter, duplicateCharacter, changeCharacterStatus } from '../../src/main/storage/characters'
 import { requireStandaloneCampaign } from '../../src/main/backup/campaignSnapshot'
-import { newCharacterDraft, validateCharacter, characterInput, duplicateCharacterDraft, characterModifier } from '../../src/shared/character'
+import { newCharacterDraft, validateCharacter, characterInput, duplicateCharacterDraft, characterModifier, filterCharacters, nextCharacterStatus } from '../../src/shared/character'
 
 const draft = () => ({ ...newCharacterDraft('character'), name: 'Alder', level: 5, maxHP: 30, currentHP: 21,
   abilityScores: { str: 8, dex: 16, con: 12, int: null, wis: 10, cha: 14 } })
@@ -94,4 +94,42 @@ it('permits supported character records but retains the campaign export safety g
   assert.equal(requireStandaloneCampaign(db, campaign.id).id, campaign.id)
   db.prepare('INSERT INTO records VALUES (?,?,?,?)').run('00000000-0000-4000-8000-000000000099','encounter',campaign.scopeId,new Date().toISOString())
   assert.throws(() => requireStandaloneCampaign(db, campaign.id), /not yet supported/)
+}))
+
+it('archives, trashes and restores character records with immutable revision history', () => fixture(db => {
+  const campaign = createCampaign(db,{name:'Roster',description:''})
+  const original = saveCharacter(db,campaign.id,draft())
+  const archived = changeCharacterStatus(db,campaign.id,identity(original),'archive')
+  assert.equal(archived.status,'archived'); assert.notEqual(archived.revisionId,original.revisionId)
+  assert.throws(()=>saveCharacter(db,campaign.id,draft(),identity(archived)),/changed/)
+  assert.throws(()=>changeCharacterStatus(db,campaign.id,identity(original),'delete'),/changed/)
+  const trashed = changeCharacterStatus(db,campaign.id,identity(archived),'delete')
+  assert.equal(trashed.status,'deleted')
+  const restored = changeCharacterStatus(db,campaign.id,identity(trashed),'restore')
+  assert.equal(restored.status,'active'); assert.deepEqual(characterInput(restored),characterInput(original))
+  assert.equal(db.prepare('SELECT count(*) AS n FROM revisions WHERE record_id=?').get(original.id)?.n,4)
+  assert.throws(()=>changeCharacterStatus(db,campaign.id,identity(restored),'purge'),/transition/)
+  assert.throws(()=>changeCharacterStatus(db,campaign.id,identity(restored),'restore'),/transition/)
+}))
+it('rejects lifecycle changes across campaign boundaries', () => fixture(db => {
+  const a=createCampaign(db,{name:'A',description:''}), b=createCampaign(db,{name:'B',description:''})
+  const original=saveCharacter(db,a.id,draft())
+  assert.throws(()=>changeCharacterStatus(db,b.id,identity(original),'archive'),/changed/)
+  assert.deepEqual(listCharacters(db,a.id),[original])
+  assert.equal(nextCharacterStatus('archived','restore'),'active')
+  assert.throws(()=>nextCharacterStatus('deleted','archive'),/transition/)
+}))
+it('filters and sorts roster records without mixing campaign, category or lifecycle',()=>fixture(db=>{
+  const a=createCampaign(db,{name:'A',description:''}),b=createCampaign(db,{name:'B',description:''})
+  const hero=saveCharacter(db,a.id,{...draft(),name:'Zeta',playerName:'Robin'})
+  const other=saveCharacter(db,a.id,{...draft(),name:'Alpha'})
+  const npc=saveCharacter(db,a.id,newCharacterDraft('npc'))
+  const outside=saveCharacter(db,b.id,{...draft(),name:'Outside'})
+  const hidden=changeCharacterStatus(db,a.id,identity(saveCharacter(db,a.id,{...draft(),name:'Hidden'})),'archive')
+  const records=[hero,other,npc,outside,hidden]
+  assert.deepEqual(filterCharacters(records,a.id,'character','active','','name').map(x=>x.id),[other.id,hero.id])
+  assert.deepEqual(filterCharacters(records,a.id,'character','active',' robin ','name').map(x=>x.id),[hero.id])
+  assert.deepEqual(filterCharacters(records,a.id,'npc','active','','name').map(x=>x.id),[npc.id])
+  assert.deepEqual(filterCharacters(records,a.id,'character','archived','','name').map(x=>x.id),[hidden.id])
+  assert.equal(records.length,5)
 }))
