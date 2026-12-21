@@ -13,7 +13,7 @@ export function featureFromEntry(entry:WorkspaceEntry,allocate:()=>string=()=>gl
     description=formattedSrdText(entry.reference)
   }else if(entry.content&&(entry.source==='homebrew'||entry.source==='package')){
     origin={kind:entry.source,recordId:entry.content.id,name:entry.name,revisionId:entry.content.revisionId,
-      ...(entry.content.packages?.length?{attribution:JSON.stringify(entry.content.packages).slice(0,4000)}:{})}
+      ...(entry.content.packages?.length?{attribution:JSON.stringify(entry.content.packages)}:{})}
     description=entry.content.description
   }else throw new Error('Feature source unavailable.')
   if(description.length>60000)throw new Error('Reference exceeds feature text capacity; select an individual feature instead.')
