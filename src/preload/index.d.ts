@@ -1,3 +1,4 @@
+import type { CharacterInput, CharacterRecord, CharacterIdentity, CharacterAction } from '../shared/character'
 import type { ArtworkDraft, ArtworkRole } from '../shared/creatureArtwork'
 import type { PackageInput, PackageMetadata, PackagePreview } from '../shared/packages'
 import type { RevisionRequest, RevisionHistory } from '../shared/revisions'
@@ -56,6 +57,10 @@ declare global {
       createBackup: (preferences: BackupPreferences) => Promise<BackupResult | null>
       getAppInfo: () => Promise<AppInfo>
       getStorageInfo: () => Promise<StorageInfo>
+      listCharacters: (campaignId:string) => Promise<CharacterRecord[]>
+      saveCharacter: (campaignId:string,input:CharacterInput,existing?:CharacterIdentity) => Promise<CharacterRecord>
+      duplicateCharacter: (campaignId:string,identity:CharacterIdentity) => Promise<CharacterRecord>
+      changeCharacterStatus: (campaignId:string,identity:CharacterIdentity,action:CharacterAction) => Promise<CharacterRecord>
       listCampaigns: () => Promise<CampaignSummary[]>
       changeCampaignStatus: (id: string, action: CampaignAction, expected: CampaignStatus) => Promise<CampaignSummary>
       purgeCampaign: (id: string, confirmation: string) => Promise<CampaignPurgeResult>
