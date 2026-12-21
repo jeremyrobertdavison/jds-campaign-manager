@@ -49,5 +49,45 @@ Implementation commit 9f7fcfef7535ea45c34837df1f009ecd786618b4; CI 50705270180 c
 18. Cancel discards unsaved edits.
 Stage 3A accepted. Legacy character-v1 revisions are preserved; character-v2 includes optional sheet settings. No new dependencies or database migration. Class/species proficiency assignment and situational modifiers/advantage/disadvantage are not automated. No new application code or RC3 changes in this acceptance checkpoint.
 
-## Approved Stage 3 sequence
-3A Interactive sheet (accepted); 3B equipment and inventory (next); 3C spellcasting; 3D feats/features/abilities; 3E portraits/tokens; 3F Foundry character/NPC integration. Stage 4 final acceptance and release. Preserve portable independent content snapshots, existing provenance, manual overrides and immutable revision history. Scope each implementation to its milestone.
+## Approved Stage 3 sequence (revised 2026-12-20)
+Owner requested guided character creation, guided level advancement, and a subsequent opt-in homebrew mode before Foundry integration. This supersedes the earlier Stage 3 sequence; accepted stages and the immediate Stage 3B milestone are unchanged.
+
+| Stage | Scope | Status |
+| --- | --- | --- |
+| 3A | Interactive sheet and derived statistics | Accepted |
+| 3B | Equipment and inventory | Next |
+| 3C | Spellcasting | Planned |
+| 3D | Feats, features and abilities | Planned |
+| 3E | Portraits and tokens | Planned |
+| 3F | Guided Character Creator, SRD only | Planned |
+| 3G | Guided Level Up Wizard, SRD only | Planned |
+| 3H | Optional homebrew creation and advancement | Planned |
+| 3I | Foundry character/NPC integration | Planned |
+| 4 | Final acceptance and release | Planned |
+
+Preserve portable independent content snapshots, existing provenance, manual overrides and immutable revision history. Scope each implementation to its milestone. Stage 3B–3E designs must support structured grants, quantities, choice provenance, level requirements and reusable validation needed by the later wizards without implementing the wizards prematurely.
+
+### Stage 3F — Guided Character Creator
+Use the bundled SRD 5.2.1 (D&D 2024) as the sole default option catalog. The guided workflow follows the owner's requested order:
+1. Generate base ability scores: roll 4d6 drop lowest six times, 27-point buy with SRD costs, standard array, or DM-approved manual base array. Keep base scores and subsequent adjustments separate. Distinguish manual scores from SRD-generated scores; manual entry is not permission to select non-SRD content.
+2. Select class and applicable starting choices (including proficiencies, feature choices, spell choices, weapon mastery/fighting styles or other options when granted). Use class-aware score allocation recommendations and allow revisiting prior steps.
+3. Select species and applicable traits/choices. Do not apply legacy species ability-score bonuses to the 2024 rules profile.
+4. Select background and apply its allowed ability-score increases, origin feat, proficiencies and equipment; resolve duplicate or overlapping proficiencies according to the applicable SRD rule. Resolve language choices from their actual granting rule. Apply class, species and background grants only once.
+5. Select alignment and personal details (name, player, physical description, personality and history); include a final choice review.
+6. Select portrait/token artwork, with the option to finish without an image.
+Show any still-required selections, equipment package/coin alternatives, eligible spells and feats, and calculated starting statistics before final creation. Allow navigation back/forward without duplicating grants, and invalidate or flag dependent choices when earlier selections change. Cancel leaves persistent data unchanged. Finish creates a single campaign-scoped character with complete portable structured selections and provenance; retain manual creation for existing characters and NPCs.
+
+### Stage 3G — Level Up Wizard
+Reuse the same rules engine, structured SRD option catalog, eligibility checks and grant logic. Guide the player from their current level to the next level, through level 20, and support higher starting levels by sequentially applying the same progression. Include existing-class advancement and SRD multiclassing with eligibility checks; distinguish total level from per-class levels, first-class grants from multiclass grants, and class-based spell preparation from combined slot progression. Offer rolled or fixed HP increase, hit dice, class/subclass features, ability score/feat choices, proficiency changes, spells, resource progression and other level-dependent selections when applicable. Support XP threshold tracking and DM-authorized milestone advancement without inventing prerequisites or silently granting options. Show a before/after change summary, recalculate dependent statistics (including Constitution changes and maximum HP), preserve unrelated inventory/notes/artwork and explicit overrides, and commit atomically as a new revision using the expected head. Cancel leaves the existing character unchanged. Never apply a level grant twice. Existing manually created characters require explicit mapping/confirmation of their prior advancement state; do not reconstruct it by guessing.
+
+### Stage 3H — Optional homebrew
+After SRD-only creation and advancement are validated, add an unchecked-by-default "Allow homebrew options" checkbox at character creation and a deliberate way to opt in for existing characters/advancement. Default eligible options remain restricted to verified SRD 5.2.1 entries; no automatic inclusion of local homebrew. Enabled mode adds compatible locally authored/imported content, clearly labeled with source/provenance; it does not automatically waive prerequisites or authorize inclusion of non-SRD copyrighted commercial material. Store mode and source references/portable snapshots; enforce selection eligibility in the domain/storage layer, not just UI filtering. Disabling mode must not silently remove existing homebrew selections; surface conflicts and require explicit resolution before proceeding. Homebrew class/species/background/feat/spell/item options need structured grants and choice rules to participate in automatic advancement; unsupported mechanics must be explicitly identified for DM handling.
+
+### Shared rules and acceptance requirements
+- Use a versioned, deterministic, data-driven rules/choice engine for creation, advancement and validation; distinguish descriptive SRD text from executable rules. Audit actual SRD option coverage by class, subclass, species, background, feat, spell and level; expose every applicable SRD choice, not just a sample. Missing/unsupported data must block an affected required automatic selection or be clearly reported for explicit handling; do not label incomplete coverage complete.
+- Strict SRD mode validates selections and prerequisites against the bundled SRD catalog at the authoritative save boundary. Preserve CC BY 4.0 attribution and distinguish original source from user modifications.
+- Track source IDs, selection/grant IDs, per-class levels, ability-score generation and adjustments, advancement history, proficiencies, resource grants, and independent item/spell/feature snapshots where needed for portability; keep derived values separate from manual overrides.
+- Tests: all three SRD score-generation methods plus manual array, background bonuses, starting choices for every bundled class/species/background, conditional selections, invalid choice rejection, change/back/cancel behavior, no duplicate grants, level progression and multiclass rules, homebrew default-off and opt-in isolation, revision/backup/restore/copy compatibility, and Foundry export of the resulting supported mechanics.
+- Foundry integration follows all three wizard stages; preserve native supported mechanics and explicitly report unsupported automation.
+
+Reference: https://www.dndbeyond.com/srd (SRD 5.2.1, Character Creation, Level Advancement, Multiclassing, Classes and Character Origins). These are planned requirements, not implemented functionality. No application code, dependencies, database schema, main, or RC3 changes in this roadmap revision.
