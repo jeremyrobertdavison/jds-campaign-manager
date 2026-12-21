@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { CharacterInput, CharacterAbility } from '../../../shared/character'
 import type { ContentRecord } from '../../../shared/content'
 import { referenceEntries, homebrewEntries, type WorkspaceEntry } from '../../../shared/srd/workspaces'
-import { spellFromEntry } from '../../../shared/spellSources'
+import { spellFromEntry, parseSpellLevel } from '../../../shared/spellSources'
 import { emptySpellcasting, newCastingProfile, newAssignedSpell, spellAbilities, spellStatuses,
   spellcastingBonuses, spellAttackFormula, castOptions, castSpell, restoreSpellResources,
   type SpellcastingState, type AssignedSpell, type CastingProfile, type SpellResource, type SpellStatus, type LimitedSpellResource } from '../../../shared/characterSpellcasting'
@@ -69,7 +69,7 @@ export function SpellcastingEditor({draft,blocked,onChange}:{draft:CharacterInpu
   useEffect(()=>{if(!picker)return;let live=true;void window.jdcm.listContent().then(v=>{if(live)setRecords(v)}).catch(e=>{if(live)setError(String(e))});return()=>{live=false}},[picker])
   const entries=useMemo(()=>[...referenceEntries.filter(e=>e.kind==='spell'),...homebrewEntries(records).filter(e=>e.kind==='spell')],[records])
   const activeProfile=state.profiles.find(p=>p.id===profileId)??state.profiles[0]
-  const options=entries.filter(e=>(source==='all'||e.source===source)&&(level==='all'||String(e.fields.level??'').toLowerCase()===level||(level==='0'&&/^cantrip/i.test(e.fields.level??'')))&&e.name.toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name)).slice(0,100)
+  const options=entries.filter(e=>(source==='all'||e.source===source)&&(level==='all'||parseSpellLevel(e.fields.level??'')===Number(level))&&e.name.toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name)).slice(0,100)
   const patch=(v:Partial<SpellcastingState>)=>onChange({...state,...v})
   function add(s:AssignedSpell):void{if(blocked)return;patch({spells:[...state.spells,s]});setSelected(s.id);setError('')}
   function addReference(e:WorkspaceEntry):void{if(!activeProfile)return;try{add(spellFromEntry(e,crypto.randomUUID(),activeProfile.id))}catch(e){setError(String(e))}}
